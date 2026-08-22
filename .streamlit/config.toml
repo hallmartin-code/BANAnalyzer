@@ -1,0 +1,25 @@
+# Server settings for both local and hosted (Railway) runs.
+# The port and address are supplied on the command line by the Procfile so the
+# platform's $PORT is honoured.
+
+[server]
+headless = true
+enableXsrfProtection = true   # CSRF protection on; Streamlit forces enableCORS with it
+maxUploadSize = 40          # MB; keep in step with BAN_MAX_UPLOAD_MB
+fileWatcherType = "none"    # no source reloading in production
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+# Baylor Angel Network palette (see ui/branding.py for the full token set).
+base = "light"
+primaryColor = "#154734"           # Baylor green
+backgroundColor = "#FBFAF5"        # cream page wash
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#17312A"
+linkColor = "#154734"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false    # users see friendly errors; details go to the logs

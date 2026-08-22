@@ -1,0 +1,23 @@
+# Runtime dependencies. Upper bounds are set at the next major version: the
+# deployed build resolved anthropic 1.0.0, reportlab 5.0.1 and streamlit 1.62,
+# all verified against this application.
+
+# Core application
+streamlit>=1.36,<2
+pydantic>=2.7,<3
+jinja2>=3.1,<4
+
+# Document extraction
+pymupdf>=1.24,<2        # PDF text, tables, page rasterisation
+python-pptx>=1.0,<2     # PowerPoint slides, tables, charts, notes
+
+# PDF rendering (default backend -- pure Python, no system libraries)
+reportlab>=4.1,<6
+
+# LLM providers (optional at runtime; the app degrades to rule-based analysis)
+anthropic>=0.40,<2
+# openai>=1.30,<3       # uncomment to use OpenAI instead of Anthropic
+
+# Optional HTML -> PDF backend. Requires GTK/Pango system libraries and is not
+# needed for the default ReportLab renderer.
+# weasyprint>=62

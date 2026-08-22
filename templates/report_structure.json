@@ -1,0 +1,731 @@
+{
+  "name": "BAN One-Page Investment Screening Report",
+  "version": "1.0",
+  "description": "Structure template for the single-page investment screening report produced from any uploaded pitch deck. Defines regions, sections, field slots, allowed values, and limits. Contains no company-specific content.",
+  "page": {
+    "page_size": "US Letter",
+    "orientation": "landscape",
+    "width_in": 11.0,
+    "height_in": 8.5,
+    "page_count": 1,
+    "margins_pt": {
+      "x": 24.0,
+      "top": 22.0,
+      "bottom": 20.0
+    },
+    "column_split": "52% left / 48% right beneath the full-width thesis",
+    "font_family": "Helvetica (regular / bold / oblique)",
+    "font_sizes_pt": {
+      "micro": 5.6,
+      "small": 6.6,
+      "label": 6.4,
+      "body": 7.6,
+      "section": 8.2,
+      "metric": 10.5,
+      "header": 21.0
+    },
+    "fit_policy": "Font sizes and spacing are scaled between 0.78x and 1.18x, and low-priority text is condensed in up to three stages, until all sections fit one page. A two-page result is an error, never a silent outcome."
+  },
+  "sections": [
+    {
+      "id": "identity",
+      "title": "",
+      "region": "header",
+      "layout": "identity_block",
+      "fields": [
+        {
+          "key": "company_name",
+          "label": "Company",
+          "placeholder": "[COMPANY NAME]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": 120,
+          "notes": "Falls back to the source filename if the deck states no name."
+        },
+        {
+          "key": "tagline",
+          "label": "Tagline",
+          "placeholder": "[One-line positioning statement taken from the deck]",
+          "kind": "text",
+          "required": false,
+          "allowed_values": [],
+          "max_chars": 130,
+          "notes": "If the deck has no tagline, the investment thesis is shown here."
+        },
+        {
+          "key": "ban_fit",
+          "label": "BAN fit",
+          "placeholder": "[BAN FIT]",
+          "kind": "enum",
+          "required": true,
+          "allowed_values": [
+            "STRONG FIT",
+            "MODERATE FIT",
+            "WEAK FIT",
+            "LIKELY PASS"
+          ],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "overall_score",
+          "label": "Investor readiness",
+          "placeholder": "[XX]/100",
+          "kind": "number",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": "Weighted 0-100 score across the fourteen scoring categories."
+        }
+      ],
+      "min_items": null,
+      "max_items": null,
+      "empty_state": "",
+      "notes": "Company identity on the left, headline verdict on the right."
+    },
+    {
+      "id": "deal_strip",
+      "title": "",
+      "region": "header",
+      "layout": "metric_strip",
+      "fields": [
+        {
+          "key": "industry",
+          "label": "Industry",
+          "placeholder": "[Industry]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "stage",
+          "label": "Stage",
+          "placeholder": "[Stage]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "raise_amount",
+          "label": "Raise",
+          "placeholder": "[Amount being raised]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "valuation",
+          "label": "Valuation",
+          "placeholder": "[Pre-money valuation]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "security_type",
+          "label": "Security",
+          "placeholder": "[Security / instrument]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "investor_network",
+          "label": "Network",
+          "placeholder": "[Investor network]",
+          "kind": "constant",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": "Defaults to Baylor Angel Network; overridable per run."
+        }
+      ],
+      "min_items": null,
+      "max_items": null,
+      "empty_state": "",
+      "notes": "Six equal cells directly beneath the company name."
+    },
+    {
+      "id": "investment_thesis",
+      "title": "Investment Thesis",
+      "region": "full_width",
+      "layout": "paragraph",
+      "fields": [
+        {
+          "key": "investment_thesis",
+          "label": "Investment thesis",
+          "placeholder": "[50-75 word analytical thesis: what the company does, what the deck evidences, what defensibility rests on, what the market is sized at, and what screening turns on.]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": null,
+      "max_items": 3,
+      "empty_state": "",
+      "notes": "50-75 words, analytical rather than promotional. Max three lines."
+    },
+    {
+      "id": "investment_snapshot",
+      "title": "Investment Snapshot",
+      "region": "left_column",
+      "layout": "score_grid",
+      "fields": [
+        {
+          "key": "scores.team",
+          "label": "Team",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.traction",
+          "label": "Traction",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.market",
+          "label": "Market",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.scalability",
+          "label": "Scalability",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.defensibility",
+          "label": "Defensibility",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.go_to_market",
+          "label": "GTM",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.financial_credibility",
+          "label": "Financials",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "scores.exit_potential",
+          "label": "Exit",
+          "placeholder": "[0-10]",
+          "kind": "score",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": 8,
+      "max_items": 8,
+      "empty_state": "",
+      "notes": "Eight tiles in two rows of four: label, 0-10 value, proportional bar. These eight are drawn from the fourteen-category scorecard; the other six (problem & solution, business model, differentiation, financing terms, mission & ethics, pitch deck quality) feed the weighted score and are inspectable in the application but not printed here."
+    },
+    {
+      "id": "key_deal_metrics",
+      "title": "Key Deal Metrics",
+      "region": "right_column",
+      "layout": "kv_table",
+      "fields": [
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "placeholder": "[Revenue / ARR]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "growth",
+          "label": "Revenue growth",
+          "placeholder": "[Growth rate]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "customers",
+          "label": "Customers",
+          "placeholder": "[Paying customer count]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "tam",
+          "label": "TAM",
+          "placeholder": "[Total addressable market]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "gross_margin",
+          "label": "Gross margin",
+          "placeholder": "[Gross margin]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "capital_raised",
+          "label": "Capital raised",
+          "placeholder": "[Capital raised to date]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "raise_amount",
+          "label": "Current raise",
+          "placeholder": "[Amount being raised]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "valuation",
+          "label": "Valuation",
+          "placeholder": "[Pre-money valuation]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "runway",
+          "label": "Runway",
+          "placeholder": "[Runway from proceeds]",
+          "kind": "evidence",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": 9,
+      "max_items": 9,
+      "empty_state": "",
+      "notes": "Fixed nine rows in this order. Traction categories are never merged: contracted revenue, pipeline, pilots, and letters of intent are held as separate fields and are not folded into Revenue or Customers."
+    },
+    {
+      "id": "investment_strengths",
+      "title": "Investment Strengths",
+      "region": "left_column",
+      "layout": "bullets",
+      "fields": [
+        {
+          "key": "strengths",
+          "label": "Strength",
+          "placeholder": "[Strength N - one sentence, evidence-backed, citing (Slide N)]",
+          "kind": "list",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": 1,
+      "max_items": 5,
+      "empty_state": "",
+      "notes": "Up to five reasons an investor could become interested, strongest first. One sentence each, each citing the slide it rests on."
+    },
+    {
+      "id": "investment_concerns",
+      "title": "Investment Concerns",
+      "region": "right_column",
+      "layout": "bullets",
+      "fields": [
+        {
+          "key": "concerns",
+          "label": "Concern",
+          "placeholder": "[Concern N - one sentence naming the gap or the risk it creates]",
+          "kind": "list",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": 1,
+      "max_items": 5,
+      "empty_state": "",
+      "notes": "Up to five issues most likely to prevent investment, most material first."
+    },
+    {
+      "id": "deal_killers",
+      "title": "Deal Killers",
+      "region": "right_column",
+      "layout": "bullets",
+      "fields": [
+        {
+          "key": "deal_killers",
+          "label": "Deal killer",
+          "placeholder": "[Deal killer N - only where the deck genuinely supports one]",
+          "kind": "list",
+          "required": false,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": 0,
+      "max_items": 3,
+      "empty_state": "No immediate deal killer identified from presentation.",
+      "notes": "Zero to three. The section may legitimately be empty; a deal killer is never manufactured to fill it. Any entry here also caps the verdict."
+    },
+    {
+      "id": "top_risks",
+      "title": "Top Risks",
+      "region": "left_column",
+      "layout": "risk_list",
+      "fields": [
+        {
+          "key": "risks[].risk",
+          "label": "Risk",
+          "placeholder": "[Risk N - the risk most likely to result in capital loss]",
+          "kind": "record",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "risks[].severity",
+          "label": "Severity",
+          "placeholder": "[SEVERITY]",
+          "kind": "enum",
+          "required": true,
+          "allowed_values": [
+            "HIGH",
+            "MEDIUM",
+            "LOW"
+          ],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "risks[].probability",
+          "label": "Probability",
+          "placeholder": "[PROBABILITY]",
+          "kind": "enum",
+          "required": true,
+          "allowed_values": [
+            "HIGH",
+            "MEDIUM",
+            "LOW",
+            "UNKNOWN"
+          ],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "risks[].evidence",
+          "label": "Evidence",
+          "placeholder": "[What in, or absent from, the deck supports this risk]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "risks[].mitigation",
+          "label": "Mitigation",
+          "placeholder": "[Mitigation stated in the deck, or Not stated]",
+          "kind": "text",
+          "required": false,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": "Retained in the data model; not printed on the page."
+        }
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "empty_state": "",
+      "notes": "Exactly five risks, ordered by likelihood of causing capital loss. Each line is prefixed with a severity/probability tag using the initials of each value (for example H/M). Mitigation is captured per risk and shown in the application."
+    },
+    {
+      "id": "investor_questions",
+      "title": "Investor Questions",
+      "region": "right_column",
+      "layout": "bullets",
+      "fields": [
+        {
+          "key": "investor_questions",
+          "label": "Question",
+          "placeholder": "[Question N - specific, unresolved, decision-changing]",
+          "kind": "list",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "empty_state": "",
+      "notes": "Exactly five unresolved, company-specific questions whose answers could change the investment decision. Generic diligence questions are excluded wherever a company-specific gap exists."
+    },
+    {
+      "id": "next_milestone",
+      "title": "Next Milestone",
+      "region": "left_column",
+      "layout": "milestone_block",
+      "fields": [
+        {
+          "key": "next_milestone",
+          "label": "Next value-creation milestone",
+          "placeholder": "[Next value-creation milestone, or Not stated]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "round_sufficiency",
+          "label": "Round sufficient to reach it?",
+          "placeholder": "[YES / NO / UNCLEAR]",
+          "kind": "enum",
+          "required": true,
+          "allowed_values": [
+            "YES",
+            "NO",
+            "UNCLEAR"
+          ],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "round_sufficiency_rationale",
+          "label": "Reasoning",
+          "placeholder": "[One line reconciling round size and runway against the milestone]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        }
+      ],
+      "min_items": null,
+      "max_items": null,
+      "empty_state": "",
+      "notes": "The next value-creation milestone, whether this round reaches it, and a one-line reason. Sufficiency is UNCLEAR unless the deck reconciles the milestone against the runway."
+    },
+    {
+      "id": "final_recommendation",
+      "title": "Final Recommendation",
+      "region": "right_column",
+      "layout": "verdict_block",
+      "fields": [
+        {
+          "key": "ban_fit",
+          "label": "BAN fit",
+          "placeholder": "[BAN FIT]",
+          "kind": "enum",
+          "required": true,
+          "allowed_values": [
+            "STRONG FIT",
+            "MODERATE FIT",
+            "WEAK FIT",
+            "LIKELY PASS"
+          ],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "recommendation",
+          "label": "Screening recommendation",
+          "placeholder": "[SCREENING RECOMMENDATION]",
+          "kind": "enum",
+          "required": true,
+          "allowed_values": [
+            "ADVANCE TO SCREENING",
+            "ADVANCE WITH CONDITIONS",
+            "REVISIT AFTER MILESTONES",
+            "PASS"
+          ],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "investor_readiness",
+          "label": "Investor readiness",
+          "placeholder": "[X.X]/10",
+          "kind": "number",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "override_reasons",
+          "label": "Score override",
+          "placeholder": "[Reason the verdict was capped below the numeric score]",
+          "kind": "list",
+          "required": false,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": "Printed only when a critical finding overrode the score."
+        }
+      ],
+      "min_items": null,
+      "max_items": null,
+      "empty_state": "",
+      "notes": "Two badges plus the readiness score. The verdict is not purely the arithmetic: critical structural findings demote it, and when they do, the override reason is printed beneath in red."
+    },
+    {
+      "id": "footer",
+      "title": "",
+      "region": "footer",
+      "layout": "footer",
+      "fields": [
+        {
+          "key": "source_filename",
+          "label": "Source file",
+          "placeholder": "[source-deck-filename]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "slide_count",
+          "label": "Slide count",
+          "placeholder": "[N]",
+          "kind": "number",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "analysis_provider",
+          "label": "Analysis engine",
+          "placeholder": "[heuristic | anthropic | openai]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "generated_at",
+          "label": "Generated",
+          "placeholder": "[YYYY-MM-DD HH:MM UTC]",
+          "kind": "text",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "investor_network",
+          "label": "Network",
+          "placeholder": "[Investor network]",
+          "kind": "constant",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": ""
+        },
+        {
+          "key": "disclaimer",
+          "label": "Disclaimer",
+          "placeholder": "\"Not stated\" means the fact is absent from the deck; nothing is inferred.",
+          "kind": "constant",
+          "required": true,
+          "allowed_values": [],
+          "max_chars": null,
+          "notes": "Fixed text, identical on every report."
+        }
+      ],
+      "min_items": null,
+      "max_items": null,
+      "empty_state": "",
+      "notes": "Provenance on the left, the standing evidence disclaimer on the right."
+    }
+  ],
+  "color_semantics": {
+    "strong_positive": "dark green  #1E6B3C - score >= 7.0, STRONG FIT, YES, ADVANCE",
+    "moderate_watch": "amber       #B0771B - score 5.0-6.9, MODERATE FIT, UNCLEAR, conditions",
+    "weak_concern": "muted red   #9B2C2C - score < 5.0, WEAK FIT, LIKELY PASS, NO, deal killers",
+    "unknown": "grey        #8A9099 - Not stated / no evidence / zero score",
+    "rule": "Colour is semantic only. No decorative colour is used anywhere."
+  },
+  "evidence_contract": {
+    "value": "The extracted value, or omitted entirely when absent from the deck.",
+    "status": "STATED_FACT | ANALYTICAL_CONCLUSION | UNVERIFIED_CLAIM | NOT_STATED",
+    "source": "Citation of the originating slide, formatted 'Slide N'.",
+    "evidence": "Verbatim supporting text quoted from that slide.",
+    "confidence": "HIGH | MEDIUM | LOW",
+    "method": "How the value was obtained: regex | keyword | llm | vision | user.",
+    "fallback": "When the deck does not state the fact, the document prints \"Not stated\" in grey. No benchmark, average, or inferred value is ever substituted."
+  }
+}

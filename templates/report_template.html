@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ r.company_name }} — {{ r.investor_network }} Screening</title>
+<style>
+  @page { size: 11in 8.5in; margin: {{ page.margin }}; }
+  :root {
+    --ink: #1A1F2B; --ink-soft: #454C5A; --muted: #6B7280;
+    --rule: #D2D7DF; --band: #F1F3F7; --band-dark: #E4E8EF;
+    --positive: #1E6B3C; --watch: #B0771B; --concern: #9B2C2C; --unknown: #8A9099;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: var(--ink); margin: 0; font-size: {{ page.body_pt }}pt; line-height: 1.32;
+  }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; }
+  .company { font-size: {{ page.header_pt }}pt; font-weight: 700; letter-spacing: -0.4px; }
+  .tagline { font-style: italic; color: var(--ink-soft); font-size: {{ page.small_pt }}pt; }
+  .readiness { text-align: right; white-space: nowrap; }
+  .readiness .score { font-size: {{ (page.header_pt * 0.86) | round(1) }}pt; font-weight: 700; }
+  .readiness .label { font-size: {{ page.micro_pt }}pt; color: var(--muted); font-weight: 700; letter-spacing: .4px; }
+  .badge {
+    display: inline-block; color: #fff; font-weight: 700; border-radius: 2px;
+    padding: 2px 5px; font-size: {{ page.small_pt }}pt; letter-spacing: .3px;
+  }
+  .badge.sm { font-size: {{ page.micro_pt }}pt; }
+  .b-positive { background: var(--positive); } .b-watch { background: var(--watch); }
+  .b-concern { background: var(--concern); } .b-unknown { background: var(--unknown); }
+  .strip { display: flex; background: var(--band); margin-top: 4px; }
+  .strip div { flex: 1; padding: 4px 6px; border-left: 1px solid var(--rule); }
+  .strip div:first-child { border-left: none; }
+  .strip .k { font-size: {{ page.label_pt }}pt; color: var(--muted); font-weight: 700; letter-spacing: .3px; }
+  .strip .v { font-weight: 700; }
+  h2 {
+    font-size: {{ page.section_pt }}pt; text-transform: uppercase; letter-spacing: .5px;
+    margin: 8px 0 3px; padding-bottom: 2px; border-bottom: 1px solid var(--rule);
+  }
+  h2.positive { border-color: var(--positive); }
+  h2.watch { border-color: var(--watch); }
+  h2.concern { border-color: var(--concern); }
+  .cols { display: flex; gap: 14px; margin-top: 4px; }
+  .col { flex: 1; }
+  .col.left { flex: 0 0 52%; }
+  ul { margin: 2px 0; padding-left: 12px; }
+  li { margin-bottom: 2px; color: var(--ink-soft); }
+  .grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cell { flex: 0 0 calc(25% - 5px); }
+  .cell .k { font-size: {{ page.label_pt }}pt; color: var(--muted); font-weight: 700; }
+  .cell .v { font-weight: 700; font-size: {{ page.metric_pt }}pt; }
+  .bar { height: 3px; background: var(--band-dark); }
+  .bar span { display: block; height: 3px; }
+  table.metrics { width: 100%; border-collapse: collapse; }
+  table.metrics td { padding: 2px 0; border-bottom: 1px solid var(--rule); }
+  table.metrics td.k { font-size: {{ page.label_pt }}pt; color: var(--muted); font-weight: 700; width: 46%; }
+  .not-stated { color: var(--unknown); }
+  .risk { display: flex; gap: 5px; margin-bottom: 2px; }
+  .risk .tag { font-size: {{ page.micro_pt }}pt; font-weight: 700; white-space: nowrap; }
+  .rationale { font-size: {{ page.small_pt }}pt; color: var(--ink-soft); }
+  footer {
+    position: fixed; bottom: 0; left: 0; right: 0; display: flex;
+    justify-content: space-between; border-top: 1px solid var(--rule);
+    padding-top: 3px; font-size: {{ page.micro_pt }}pt; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div>
+    <div class="company">{{ r.company_name }}</div>
+    <div class="tagline">{{ r.tagline or r.investment_thesis }}</div>
+  </div>
+  <div class="readiness">
+    <span class="badge {{ cls(r.ban_fit.value) }}">{{ r.ban_fit.value }}</span>
+    <span class="score" style="color: {{ color(r.investor_readiness) }}">{{ '%.0f' % r.overall_score }}/100</span>
+    <div class="label">INVESTOR READINESS</div>
+  </div>
+</div>
+
+<div class="strip">
+  {% for k, v in header_cells %}
+  <div><div class="k">{{ k }}</div><div class="v {{ 'not-stated' if v == 'Not stated' }}">{{ v }}</div></div>
+  {% endfor %}
+</div>
+
+<h2>Investment Thesis</h2>
+<div>{{ r.investment_thesis }}</div>
+
+<div class="cols">
+  <div class="col left">
+    <h2>Investment Snapshot</h2>
+    <div class="grid">
+      {% for key, label, score in snapshot %}
+      <div class="cell">
+        <div class="k">{{ label }}</div>
+        <div class="v" style="color: {{ color(score) }}">{{ '%.1f' % score }}</div>
+        <div class="bar"><span style="width: {{ (score * 10) | round(0) }}%; background: {{ color(score) }}"></span></div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <h2 class="positive">Investment Strengths</h2>
+    <ul>{% for item in r.strengths[:5] %}<li>{{ item }}</li>{% endfor %}</ul>
+
+    <h2>Top Risks</h2>
+    {% for risk in r.risks[:5] %}
+    <div class="risk">
+      <span class="tag" style="color: {{ severity_color(risk.severity.value) }}">{{ risk.severity.value[0] }}/{{ risk.probability.value[0] }}</span>
+      <span>{{ risk.risk }}{% if risk.evidence and risk.evidence != 'Not stated' %} — {{ risk.evidence }}{% endif %}</span>
+    </div>
+    {% endfor %}
+
+    <h2>Next Milestone</h2>
+    <div class="{{ 'not-stated' if r.next_milestone == 'Not stated' }}">{{ r.next_milestone }}</div>
+    <div class="rationale">
+      <strong>ROUND SUFFICIENT TO REACH IT?</strong>
+      <span class="badge sm {{ cls(r.round_sufficiency.value) }}">{{ r.round_sufficiency.value }}</span>
+      {{ r.round_sufficiency_rationale }}
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>Key Deal Metrics</h2>
+    <table class="metrics">
+      {% for label, value in metrics %}
+      <tr><td class="k">{{ label }}</td><td class="{{ 'not-stated' if value == 'Not stated' }}">{{ value }}</td></tr>
+      {% endfor %}
+    </table>
+
+    <h2 class="watch">Investment Concerns</h2>
+    <ul>{% for item in r.concerns[:5] %}<li>{{ item }}</li>{% endfor %}</ul>
+
+    <h2 class="concern">Deal Killers</h2>
+    <ul>
+      {% if r.deal_killers %}
+        {% for item in r.deal_killers[:3] %}<li style="color: var(--concern)">{{ item }}</li>{% endfor %}
+      {% else %}
+        <li class="not-stated">No immediate deal killer identified from presentation.</li>
+      {% endif %}
+    </ul>
+
+    <h2>Investor Questions</h2>
+    <ul>{% for item in r.investor_questions[:5] %}<li>{{ item }}</li>{% endfor %}</ul>
+
+    <h2>Final Recommendation</h2>
+    <div>
+      <span class="badge {{ cls(r.ban_fit.value) }}">{{ r.ban_fit.value }}</span>
+      <span class="badge {{ cls(r.recommendation.value) }}">{{ r.recommendation.value }}</span>
+      <span style="float: right; font-weight: 700; color: {{ color(r.investor_readiness) }}">{{ '%.1f' % r.investor_readiness }}/10</span>
+    </div>
+    {% if r.score_overridden and r.override_reasons %}
+    <div class="rationale" style="color: var(--concern)">Score override: {{ r.override_reasons[0] }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<footer>
+  <span>Source: {{ r.source_filename or 'n/a' }} ({{ r.slide_count }} slides) | Analysis: {{ r.analysis_provider }} | {{ r.generated_at }} | {{ r.investor_network }} screening</span>
+  <span>"Not stated" means the fact is absent from the deck; nothing is inferred.</span>
+</footer>
+
+</body>
+</html>

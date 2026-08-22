@@ -1,0 +1,4 @@
+# Development and test dependencies (not installed in the deployed image).
+-r requirements.txt
+
+pytest>=8.0

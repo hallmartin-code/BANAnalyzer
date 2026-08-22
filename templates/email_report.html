@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>{{ r.company_name }} — Screening Report</title></head>
+<body style="margin:0;padding:0;background:#F1F3F7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F3F7;padding:20px 0;">
+<tr><td align="center">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:640px;max-width:100%;background:#FFFFFF;border:1px solid #D2D7DF;font-family:Helvetica,Arial,sans-serif;color:#1A1F2B;">
+
+  <!-- Header -->
+  <tr><td style="padding:20px 24px 12px 24px;border-bottom:2px solid #1A1F2B;">
+    <div style="font-size:11px;letter-spacing:1px;color:#6B7280;font-weight:bold;text-transform:uppercase;">
+      {{ r.investor_network }} — Investment Screening
+    </div>
+    <div style="font-size:24px;font-weight:bold;padding-top:4px;">{{ r.company_name }}</div>
+    {% if r.tagline %}<div style="font-size:13px;color:#454C5A;font-style:italic;padding-top:2px;">{{ r.tagline }}</div>{% endif %}
+    <div style="padding-top:12px;">
+      <span style="display:inline-block;background:{{ color_for(r.investor_readiness) }};color:#FFFFFF;font-size:12px;font-weight:bold;padding:4px 8px;border-radius:2px;">{{ r.ban_fit.value }}</span>
+      <span style="display:inline-block;background:{{ color_for(r.investor_readiness) }};color:#FFFFFF;font-size:12px;font-weight:bold;padding:4px 8px;border-radius:2px;margin-left:4px;">{{ r.recommendation.value }}</span>
+      <span style="float:right;font-size:22px;font-weight:bold;color:{{ color_for(r.investor_readiness) }};">{{ '%.0f' % r.overall_score }}/100</span>
+    </div>
+  </td></tr>
+
+  <!-- Deal strip -->
+  <tr><td style="padding:0 24px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F3F7;margin-top:14px;">
+      <tr>
+        {% for label, value in [("Industry", r.industry.display), ("Stage", r.stage.display), ("Raise", r.raise_amount.display), ("Valuation", r.valuation.display)] %}
+        <td style="padding:8px 10px;width:25%;border-left:{{ '1px solid #D2D7DF' if not loop.first else 'none' }};">
+          <div style="font-size:9px;color:#6B7280;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;">{{ label }}</div>
+          <div style="font-size:12px;font-weight:bold;color:{{ '#8A9099' if value == 'Not stated' else '#1A1F2B' }};">{{ value }}</div>
+        </td>
+        {% endfor %}
+      </tr>
+    </table>
+  </td></tr>
+
+  <!-- Thesis -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #D2D7DF;padding-bottom:3px;">Investment thesis</div>
+    <div style="font-size:13px;line-height:1.5;padding-top:8px;">{{ r.investment_thesis }}</div>
+  </td></tr>
+
+  <!-- Scores -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #D2D7DF;padding-bottom:3px;">Investment snapshot</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding-top:8px;">
+      {% for row in snapshot|batch(4) %}
+      <tr>
+        {% for label, score in row %}
+        <td style="width:25%;padding:6px 6px 6px 0;">
+          <div style="font-size:9px;color:#6B7280;font-weight:bold;text-transform:uppercase;">{{ label }}</div>
+          <div style="font-size:16px;font-weight:bold;color:{{ color_for(score) }};">{{ '%.1f' % score }}</div>
+          <div style="background:#E4E8EF;height:3px;line-height:3px;font-size:0;">
+            <div style="background:{{ color_for(score) }};height:3px;width:{{ (score * 10)|round|int }}%;"></div>
+          </div>
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </table>
+  </td></tr>
+
+  <!-- Metrics -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #D2D7DF;padding-bottom:3px;">Key deal metrics</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding-top:6px;font-size:12px;">
+      {% for label, value in metrics %}
+      <tr>
+        <td style="padding:4px 0;color:#6B7280;font-weight:bold;font-size:10px;text-transform:uppercase;width:45%;border-bottom:1px solid #EEF0F4;">{{ label }}</td>
+        <td style="padding:4px 0;color:{{ '#8A9099' if value == 'Not stated' else '#1A1F2B' }};border-bottom:1px solid #EEF0F4;">{{ value }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </td></tr>
+
+  <!-- Strengths / concerns -->
+  {% for title, items, accent in [("Investment strengths", r.strengths, "#1E6B3C"), ("Investment concerns", r.concerns, "#B0771B")] %}
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid {{ accent }};padding-bottom:3px;">{{ title }}</div>
+    <ul style="margin:8px 0 0 0;padding-left:18px;font-size:12px;line-height:1.5;color:#454C5A;">
+      {% for item in items %}<li style="padding-bottom:3px;">{{ item }}</li>{% endfor %}
+    </ul>
+  </td></tr>
+  {% endfor %}
+
+  <!-- Deal killers -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #9B2C2C;padding-bottom:3px;">Deal killers</div>
+    <ul style="margin:8px 0 0 0;padding-left:18px;font-size:12px;line-height:1.5;">
+      {% if r.deal_killers %}
+        {% for item in r.deal_killers %}<li style="color:#9B2C2C;padding-bottom:3px;">{{ item }}</li>{% endfor %}
+      {% else %}
+        <li style="color:#8A9099;">No immediate deal killer identified from presentation.</li>
+      {% endif %}
+    </ul>
+  </td></tr>
+
+  <!-- Risks -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #D2D7DF;padding-bottom:3px;">Top risks</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding-top:6px;font-size:12px;line-height:1.45;">
+      {% for risk in r.risks %}
+      <tr>
+        <td valign="top" style="padding:4px 6px 4px 0;white-space:nowrap;font-size:10px;font-weight:bold;color:{{ '#9B2C2C' if risk.severity.value == 'HIGH' else ('#B0771B' if risk.severity.value == 'MEDIUM' else '#1E6B3C') }};">
+          {{ risk.severity.value[0] }}/{{ risk.probability.value[0] }}
+        </td>
+        <td style="padding:4px 0;color:#454C5A;">
+          {{ risk.risk }}{% if risk.evidence and risk.evidence != 'Not stated' %} <span style="color:#6B7280;">— {{ risk.evidence }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </td></tr>
+
+  <!-- Questions -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #D2D7DF;padding-bottom:3px;">Investor questions</div>
+    <ol style="margin:8px 0 0 0;padding-left:18px;font-size:12px;line-height:1.5;color:#454C5A;">
+      {% for item in r.investor_questions %}<li style="padding-bottom:3px;">{{ item }}</li>{% endfor %}
+    </ol>
+  </td></tr>
+
+  <!-- Milestone -->
+  <tr><td style="padding:18px 24px 0 24px;">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #D2D7DF;padding-bottom:3px;">Next milestone</div>
+    <div style="font-size:12px;line-height:1.5;padding-top:8px;color:{{ '#8A9099' if r.next_milestone == 'Not stated' else '#1A1F2B' }};">{{ r.next_milestone }}</div>
+    <div style="font-size:11px;padding-top:6px;color:#454C5A;">
+      <strong style="color:#6B7280;text-transform:uppercase;">Round sufficient to reach it?</strong>
+      <span style="display:inline-block;background:{{ '#1E6B3C' if r.round_sufficiency.value == 'YES' else ('#9B2C2C' if r.round_sufficiency.value == 'NO' else '#B0771B') }};color:#FFFFFF;font-weight:bold;padding:2px 6px;border-radius:2px;">{{ r.round_sufficiency.value }}</span>
+      {{ r.round_sufficiency_rationale }}
+    </div>
+  </td></tr>
+
+  {% if r.score_overridden and r.override_reasons %}
+  <tr><td style="padding:14px 24px 0 24px;">
+    <div style="border-left:3px solid #9B2C2C;background:#FBF2F2;padding:8px 10px;font-size:11px;color:#9B2C2C;">
+      <strong>Score override applied.</strong>
+      <ul style="margin:4px 0 0 0;padding-left:16px;">
+        {% for reason in r.override_reasons %}<li>{{ reason }}</li>{% endfor %}
+      </ul>
+    </div>
+  </td></tr>
+  {% endif %}
+
+  <!-- Footer -->
+  <tr><td style="padding:18px 24px 20px 24px;">
+    <div style="border-top:1px solid #D2D7DF;padding-top:8px;font-size:10px;color:#6B7280;line-height:1.6;">
+      Source: {{ r.source_filename or 'n/a' }} ({{ r.slide_count }} slides) &nbsp;|&nbsp;
+      Analysis engine: {{ r.analysis_provider }} &nbsp;|&nbsp; {{ r.generated_at or '' }}<br>
+      Evidence check: {{ outcome.validation.summary() }}<br>
+      &ldquo;Not stated&rdquo; means the fact is absent from the deck; nothing was inferred.
+      {% if r.deal_killers or r.score_overridden %}<br>This screening is an automated first pass, not an investment recommendation.{% endif %}
+    </div>
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>

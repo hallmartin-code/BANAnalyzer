@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.git/
+.env
+logs/
+output/
+samples/sample_deck.pdf
+samples/sample_deck.pptx

@@ -69,7 +69,7 @@ def fit_color(label: str) -> Color:
         return POSITIVE
     if "MODERATE" in key or "CONDITION" in key or key == "UNCLEAR":
         return WATCH
-    if "WEAK" in key or "PASS" in key or key == "NO" or "REVISIT" in key:
+    if "WEAK" in key or "PASS" in key or "DECLINE" in key or key == "NO" or "REVISIT" in key:
         return CONCERN
     return UNKNOWN
 

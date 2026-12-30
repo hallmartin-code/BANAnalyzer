@@ -44,7 +44,7 @@ def _css_class(label: str) -> str:
         return "b-positive"
     if "MODERATE" in key or "CONDITION" in key or key == "UNCLEAR":
         return "b-watch"
-    if "WEAK" in key or "PASS" in key or key == "NO" or "REVISIT" in key:
+    if "WEAK" in key or "PASS" in key or "DECLINE" in key or key == "NO" or "REVISIT" in key:
         return "b-concern"
     return "b-unknown"
 
@@ -90,7 +90,7 @@ def build_context(report: InvestmentReport) -> dict[str, Any]:
             ("Capital raised", report.capital_raised.display),
             ("Current raise", report.raise_amount.display),
             ("Valuation", report.valuation.display),
-            ("Runway", report.runway.display),
+            ("Runway (round)", report.runway.display),
         ],
     }
 

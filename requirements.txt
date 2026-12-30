@@ -1,6 +1,6 @@
 # Runtime dependencies. Upper bounds are set at the next major version: the
-# deployed build resolved anthropic 1.0.0, reportlab 5.0.1 and streamlit 1.62,
-# all verified against this application.
+# deployed build resolved reportlab 5.0.1 and streamlit 1.62; anthropic 1.17 and
+# python-docx 1.2 were verified with the streaming/export changes.
 
 # Core application
 streamlit>=1.36,<2
@@ -14,8 +14,11 @@ python-pptx>=1.0,<2     # PowerPoint slides, tables, charts, notes
 # PDF rendering (default backend -- pure Python, no system libraries)
 reportlab>=4.1,<6
 
+# Editable Word export of the report
+python-docx>=1.1,<2
+
 # LLM providers (optional at runtime; the app degrades to rule-based analysis)
-anthropic>=0.40,<2
+anthropic>=1.17,<2      # streaming + server-side refusal fallbacks
 # openai>=1.30,<3       # uncomment to use OpenAI instead of Anthropic
 
 # Optional HTML -> PDF backend. Requires GTK/Pango system libraries and is not

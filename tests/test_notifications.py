@@ -94,7 +94,7 @@ class TestPayload:
         report = sample_outcome_module.report
         subject = build_subject(report)
         assert report.company_name in subject
-        assert report.ban_fit.value in subject
+        assert report.recommendation.value in subject
         assert f"{report.overall_score:.0f}/100" in subject
 
     def test_multipart_body(self, notifier_factory, sample_outcome_module, report_pdf) -> None:
@@ -171,7 +171,9 @@ class TestContent:
 
         outcome = analyze_deck(deck_factory([("Vision", "We will transform logistics.")]))
         assert outcome.report.score_overridden
-        assert "Score override applied" in render_email_html(outcome)
+        html = render_email_html(outcome)
+        assert outcome.report.override_heading in html
+        assert outcome.report.override_reasons[0].split(":")[0] in html
 
 
 class TestFailureHandling:

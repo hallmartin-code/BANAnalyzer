@@ -166,7 +166,7 @@ class DocumentStructure:
 COLOR_SEMANTICS: dict[str, str] = {
     "strong_positive": "dark green  #1E6B3C - score >= 7.0, STRONG FIT, YES, ADVANCE",
     "moderate_watch": "amber       #B0771B - score 5.0-6.9, MODERATE FIT, UNCLEAR, conditions",
-    "weak_concern": "muted red   #9B2C2C - score < 5.0, WEAK FIT, LIKELY PASS, NO, deal killers",
+    "weak_concern": "muted red   #9B2C2C - score < 5.0, WEAK FIT, LIKELY PASS, DECLINE, NO, deal killers",
     "unknown": "grey        #8A9099 - Not stated / no evidence / zero score",
     "rule": "Colour is semantic only. No decorative colour is used anywhere.",
 }
@@ -209,11 +209,17 @@ DOCUMENT_STRUCTURE = DocumentStructure(
                     notes="If the deck has no tagline, the investment thesis is shown here.",
                 ),
                 FieldSpec(
-                    key="ban_fit",
-                    label="BAN fit",
-                    placeholder="[BAN FIT]",
+                    key="recommendation",
+                    label="Verdict",
+                    placeholder="[VERDICT]",
                     kind="enum",
-                    allowed_values=("STRONG FIT", "MODERATE FIT", "WEAK FIT", "LIKELY PASS"),
+                    allowed_values=(
+                        "ADVANCE TO SCREENING",
+                        "ADVANCE WITH CONDITIONS",
+                        "REVISIT AFTER MILESTONES",
+                        "DECLINE (PASS)",
+                    ),
+                    notes="The one screening verdict. DECLINE (PASS) means do not advance.",
                 ),
                 FieldSpec(
                     key="overall_score",
@@ -315,7 +321,7 @@ DOCUMENT_STRUCTURE = DocumentStructure(
                 FieldSpec("capital_raised", "Capital raised", "[Capital raised to date]"),
                 FieldSpec("raise_amount", "Current raise", "[Amount being raised]"),
                 FieldSpec("valuation", "Valuation", "[Pre-money valuation]"),
-                FieldSpec("runway", "Runway", "[Runway from proceeds]"),
+                FieldSpec("runway", "Runway (round)", "[Runway the round provides]"),
             ),
         ),
         # -------------------------------------------------------------- strengths
@@ -493,29 +499,31 @@ DOCUMENT_STRUCTURE = DocumentStructure(
             region="right_column",
             layout="verdict_block",
             notes=(
-                "Two badges plus the readiness score. The verdict is not purely the "
-                "arithmetic: critical structural findings demote it, and when they do, the "
-                "override reason is printed beneath in red."
+                "One verdict badge plus the readiness score and the score band it falls in. "
+                "The verdict is not purely the arithmetic: critical structural findings can "
+                "lower it below the score band, and when they do the reasons are printed "
+                "beneath in red."
             ),
             fields=(
                 FieldSpec(
-                    key="ban_fit",
-                    label="BAN fit",
-                    placeholder="[BAN FIT]",
-                    kind="enum",
-                    allowed_values=("STRONG FIT", "MODERATE FIT", "WEAK FIT", "LIKELY PASS"),
-                ),
-                FieldSpec(
                     key="recommendation",
-                    label="Screening recommendation",
-                    placeholder="[SCREENING RECOMMENDATION]",
+                    label="Verdict",
+                    placeholder="[VERDICT]",
                     kind="enum",
                     allowed_values=(
                         "ADVANCE TO SCREENING",
                         "ADVANCE WITH CONDITIONS",
                         "REVISIT AFTER MILESTONES",
-                        "PASS",
+                        "DECLINE (PASS)",
                     ),
+                ),
+                FieldSpec(
+                    key="score_band",
+                    label="Score band",
+                    placeholder="[SCORE BAND]",
+                    kind="enum",
+                    allowed_values=("STRONG FIT", "MODERATE FIT", "WEAK FIT", "LIKELY PASS"),
+                    notes="Band implied by the score alone, shown as context, not as a verdict.",
                 ),
                 FieldSpec(
                     key="investor_readiness",
@@ -525,8 +533,8 @@ DOCUMENT_STRUCTURE = DocumentStructure(
                 ),
                 FieldSpec(
                     key="override_reasons",
-                    label="Score override",
-                    placeholder="[Reason the verdict was capped below the numeric score]",
+                    label="Verdict lowered by",
+                    placeholder="[Critical finding that lowered the verdict below the score band]",
                     kind="list",
                     required=False,
                     notes="Printed only when a critical finding overrode the score.",
@@ -546,7 +554,7 @@ DOCUMENT_STRUCTURE = DocumentStructure(
                 FieldSpec(
                     key="analysis_provider",
                     label="Analysis engine",
-                    placeholder="[heuristic | anthropic | openai]",
+                    placeholder="[Claude (model id) | Rule-based]",
                     kind="text",
                 ),
                 FieldSpec("generated_at", "Generated", "[YYYY-MM-DD HH:MM UTC]", kind="text"),

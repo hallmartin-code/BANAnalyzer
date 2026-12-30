@@ -18,15 +18,16 @@ from dataclasses import dataclass, field as dc_field
 from datetime import datetime, timezone
 from typing import Any
 
-from analysis import heuristics
+from analysis import deck_checks, heuristics
 from analysis.company_parser import parse_company
 from analysis.evidence_validator import ValidationResult, validate_report
-from analysis.llm_provider import LLMError, LLMProvider, NullProvider
+from analysis.llm_provider import LLMError, LLMIncompleteError, LLMProvider, NullProvider
 from analysis.prompt_templates import (
     EVIDENCE_FIELDS,
     MATURITY_FIELDS,
     SYSTEM_PROMPT,
     build_analysis_prompt,
+    build_repair_prompt,
 )
 from analysis.scoring import apply_scoring
 from config import MAX_CONTEXT_CHARS, DEFAULT_INVESTOR_NETWORK
@@ -226,6 +227,52 @@ def _omitted_keys(payload: dict[str, Any]) -> list[str]:
     return missing
 
 
+def _established_facts(payload: dict[str, Any]) -> dict[str, str]:
+    """A short digest of what the model already returned, for the repair prompt."""
+    facts: dict[str, str] = {}
+    for key in ("company_name", "investment_thesis", "raise_amount", "runway", "revenue",
+                "customers", "team_summary", "competitors", "exit_strategy"):
+        value = payload.get(key)
+        if isinstance(value, dict):
+            value = value.get("value")
+        if isinstance(value, str) and value.strip():
+            facts[key] = value.strip()[:240]
+    return facts
+
+
+def _complete_payload(
+    payload: dict[str, Any], provider: LLMProvider, context: str
+) -> tuple[dict[str, Any], list[str]]:
+    """Ensure every required analytical section is present.
+
+    Missing sections are requested once more, on their own (a far shorter answer
+    than the full report). If they are still missing the run fails loudly with
+    :class:`LLMIncompleteError` rather than quietly substituting rule output.
+
+    Returns the completed payload and the sections that needed the retry.
+    """
+    omitted = _omitted_keys(payload)
+    if not omitted:
+        return payload, []
+    logger.warning("Model omitted %s; requesting those sections again", ", ".join(omitted))
+    repair = provider.analyze(
+        prompt=build_repair_prompt(omitted, _established_facts(payload)),
+        context=context,
+        system=SYSTEM_PROMPT,
+    )
+    for key in (*omitted, "round_sufficiency_rationale"):
+        if key in repair and repair[key] not in (None, "", [], {}):
+            payload[key] = repair[key]
+    still_missing = _omitted_keys(payload)
+    if still_missing:
+        raise LLMIncompleteError(
+            "Claude's answer was incomplete: it did not return "
+            + ", ".join(still_missing)
+            + " even after a retry"
+        )
+    return payload, omitted
+
+
 def _seed_report(deck: DeckDocument, parsed: dict[str, Any]) -> InvestmentReport:
     """A report populated purely by the deterministic parser."""
     report = InvestmentReport(
@@ -323,33 +370,49 @@ def _apply_overrides(report: InvestmentReport, overrides: UserOverrides | None) 
         )
 
 
-def _fill_analytical_gaps(report: InvestmentReport, deck: DeckDocument) -> None:
-    """Backfill any analytical section the model left empty, using the rules."""
+def _fill_analytical_gaps(report: InvestmentReport, deck: DeckDocument) -> list[str]:
+    """Backfill any analytical section the model left empty, using the rules.
+
+    Required sections are guaranteed by :func:`_complete_payload`, so this only
+    tops up optional detail. Whatever it fills is returned and recorded on the
+    report, so the provenance shown to reviewers is never silently mixed.
+    """
+    filled: list[str] = []
     if not report.scores.as_dict() or all(s.score == 0 for s in report.scores.as_dict().values()):
         report.scores = heuristics.build_scores(report, deck)
+        filled.append("scores")
     if not report.ban_criteria:
         report.ban_criteria = heuristics.build_criteria(report)
+        filled.append("BAN criteria")
     if not report.strengths:
         report.strengths = heuristics.build_strengths(report)
+        filled.append("strengths")
     if not report.concerns:
-        report.concerns = heuristics.build_concerns(report)
+        report.concerns = heuristics.build_concerns(report, deck)
+        filled.append("concerns")
     if not report.investor_questions:
-        report.investor_questions = heuristics.build_questions(report)
+        report.investor_questions = heuristics.build_questions(report, deck)
+        filled.append("investor questions")
     if not report.risks:
-        report.risks = heuristics.build_risks(report)
-    if len(report.risks) < 5:
+        report.risks = heuristics.build_risks(report, deck)
+        filled.append("risks")
+    elif len(report.risks) < 5:
         existing = {r.risk.lower() for r in report.risks}
-        for extra in heuristics.build_risks(report):
+        for extra in heuristics.build_risks(report, deck):
             if len(report.risks) >= 5:
                 break
             if extra.risk.lower() not in existing:
                 report.risks.append(extra)
                 existing.add(extra.risk.lower())
+                if "additional risks" not in filled:
+                    filled.append("additional risks")
     if report.investment_thesis in ("", "Not stated"):
         report.investment_thesis = heuristics.build_thesis(report)
+        filled.append("investment thesis")
     if report.next_milestone in ("", "Not stated"):
         milestone, sufficiency, rationale = heuristics.build_milestone(report, deck)
         report.next_milestone = milestone
+        filled.append("next milestone")
         if report.round_sufficiency_rationale in ("", "Not stated"):
             report.round_sufficiency = sufficiency
             report.round_sufficiency_rationale = rationale
@@ -357,6 +420,8 @@ def _fill_analytical_gaps(report: InvestmentReport, deck: DeckDocument) -> None:
         getattr(report.maturity, name).is_known for name in MaturityAssessment.model_fields
     ):
         report.maturity = heuristics.build_maturity(report, deck)
+        filled.append("maturity")
+    return filled
 
 
 def analyze_deck(
@@ -367,7 +432,9 @@ def analyze_deck(
     """Run the full analysis pipeline over an extracted deck.
 
     The function never raises for an LLM failure: it degrades to the rule-based
-    analysis and reports what happened in :attr:`AnalysisOutcome.llm_error`.
+    analysis and reports what happened in :attr:`AnalysisOutcome.llm_error`. A
+    truncated or incomplete model answer counts as a failure -- the report is then
+    wholly rule-based and says so, rather than silently mixing the two.
     """
     parsed = parse_company(deck)
     report = _seed_report(deck, parsed)
@@ -381,27 +448,29 @@ def analyze_deck(
             for key, value in parsed.items()
             if isinstance(value, EvidenceField) and value.is_known
         }
+        context = deck.as_context(MAX_CONTEXT_CHARS)
         try:
             payload = provider.analyze(
                 prompt=build_analysis_prompt(anchors),
-                context=deck.as_context(MAX_CONTEXT_CHARS),
+                context=context,
                 system=SYSTEM_PROMPT,
             )
+            payload, retried = _complete_payload(payload, provider, context)
+            if retried:
+                notes.append(
+                    "Claude's first answer left out " + ", ".join(retried)
+                    + "; they were requested again and Claude supplied them."
+                )
             llm_report = report_from_payload(payload, deck)
             llm_report.extraction_warnings = list(deck.warnings)
-            omitted = _omitted_keys(payload)
-            if omitted:
-                logger.info("Model omitted %s; filling from rules", ", ".join(omitted))
-                notes.append(
-                    "Model omitted "
-                    + ", ".join(omitted)
-                    + "; those sections were filled by the rule-based analysis."
-                )
             if not parsed.get("company_name") and llm_report.company_name == "Unnamed Company":
                 llm_report.company_name = report.company_name
             notes.extend(_merge_anchors(llm_report, parsed))
             report = llm_report
             report.analysis_provider = provider.name
+            report.analysis_model = (
+                getattr(provider, "served_model", None) or getattr(provider, "model", "") or None
+            )
         except LLMError as exc:
             llm_error = str(exc)
             logger.warning("LLM analysis unavailable, using rule-based analysis: %s", exc)
@@ -412,7 +481,11 @@ def analyze_deck(
     if report.analysis_provider == "heuristic":
         heuristics.analyse(report, deck)
     else:
-        _fill_analytical_gaps(report, deck)
+        report.rule_filled_sections = _fill_analytical_gaps(report, deck)
+        if report.rule_filled_sections:
+            notes.append(
+                "Rule-based analysis filled: " + ", ".join(report.rule_filled_sections) + "."
+            )
 
     _apply_overrides(report, overrides)
 
@@ -428,7 +501,13 @@ def analyze_deck(
     # the rule engine produced them.
     if report.analysis_provider == "heuristic":
         report.scores = heuristics.build_scores(report, deck)
+        report.ban_criteria = heuristics.build_criteria(report)
         report.deal_killers = heuristics.build_deal_killers(report)
+
+    # Arithmetic and deck wording that must not be left to the model.
+    for note in (deck_checks.apply_runway_math(report), deck_checks.reconcile_lead_claims(report)):
+        if note:
+            notes.append(note)
 
     apply_scoring(report)
     report.generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

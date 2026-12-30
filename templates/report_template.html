@@ -73,7 +73,7 @@
     <div class="tagline">{{ r.tagline or r.investment_thesis }}</div>
   </div>
   <div class="readiness">
-    <span class="badge {{ cls(r.ban_fit.value) }}">{{ r.ban_fit.value }}</span>
+    <span class="badge {{ cls(r.recommendation.value) }}">{{ r.recommendation.value }}</span>
     <span class="score" style="color: {{ color(r.investor_readiness) }}">{{ '%.0f' % r.overall_score }}/100</span>
     <div class="label">INVESTOR READINESS</div>
   </div>
@@ -146,18 +146,18 @@
 
     <h2>Final Recommendation</h2>
     <div>
-      <span class="badge {{ cls(r.ban_fit.value) }}">{{ r.ban_fit.value }}</span>
       <span class="badge {{ cls(r.recommendation.value) }}">{{ r.recommendation.value }}</span>
       <span style="float: right; font-weight: 700; color: {{ color(r.investor_readiness) }}">{{ '%.1f' % r.investor_readiness }}/10</span>
     </div>
+    <div class="rationale">{{ r.recommendation.meaning }} Score band: {{ r.score_band.value }}.</div>
     {% if r.score_overridden and r.override_reasons %}
-    <div class="rationale" style="color: var(--concern)">Score override: {{ r.override_reasons[0] }}</div>
+    <div class="rationale" style="color: var(--concern)">{{ r.override_heading }}: {{ r.override_reasons | join('; ') }}</div>
     {% endif %}
   </div>
 </div>
 
 <footer>
-  <span>Source: {{ r.source_filename or 'n/a' }} ({{ r.slide_count }} slides) | Analysis: {{ r.analysis_provider }} | {{ r.generated_at }} | {{ r.investor_network }} screening</span>
+  <span>Source: {{ r.source_filename or 'n/a' }} ({{ r.slide_count }} slides) | Analysis: {{ r.analysis_engine_label }} | {{ r.generated_at }} | {{ r.investor_network }} screening</span>
   <span>"Not stated" means the fact is absent from the deck; nothing is inferred.</span>
 </footer>
 

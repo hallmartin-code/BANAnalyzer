@@ -70,6 +70,8 @@ def test_sample_deck_flow_produces_a_one_page_pdf() -> None:
     assert result.page_count == 1
     assert Path(result.path).is_file()
     assert any("One-pager ready" in element.value for element in at.success)
+    downloads = [d.label for d in at.get("download_button")]
+    assert {"Download PDF", "Word (editable)", "JSON"} <= set(downloads)
 
 
 def test_results_view_shows_the_verdict_without_truncation() -> None:
@@ -77,9 +79,11 @@ def test_results_view_shows_the_verdict_without_truncation() -> None:
     at = _click(at, "Preview with a sample deck")
     report = at.session_state["outcome"].report
     markup = " ".join(m.value for m in at.markdown)
-    # st.metric truncated these to "STR..." / "ADV..."; the pills must not.
-    assert report.ban_fit.value in markup
-    assert report.recommendation.value in markup
+    # st.metric truncated these to "STR..." / "ADV..."; the pill must not.
+    assert f"Verdict: {report.recommendation.value}" in markup
+    # The score band is context for the number, shown once, not as a second verdict pill.
+    assert f"Score band: {report.score_band.value}" in markup
+    assert f">{report.ban_fit.value}</span>" not in markup
     assert report.company_name in markup
 
 

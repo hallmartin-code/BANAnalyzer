@@ -33,8 +33,13 @@ def detect_format(path: str | Path) -> str:
     suffix = Path(path).suffix.lower()
     if suffix == ".pdf":
         return "pdf"
-    if suffix in {".pptx", ".ppt"}:
+    if suffix == ".pptx":
         return "pptx"
+    if suffix == ".ppt":
+        raise UnsupportedFileError(
+            "Legacy .ppt files cannot be read. Open the deck in PowerPoint and use "
+            "File > Save As > PowerPoint Presentation (.pptx), or export it as PDF."
+        )
     raise UnsupportedFileError(
         f"Unsupported file type '{suffix or 'unknown'}'. "
         f"Supported types: {', '.join(SUPPORTED_EXTENSIONS)}."

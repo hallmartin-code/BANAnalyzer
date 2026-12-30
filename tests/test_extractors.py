@@ -111,10 +111,15 @@ class TestImageHeavyDecks:
 
 class TestFileHandling:
     @pytest.mark.parametrize(
-        "name,expected", [("a.pdf", "pdf"), ("b.pptx", "pptx"), ("c.PPT", "pptx")]
+        "name,expected", [("a.pdf", "pdf"), ("b.pptx", "pptx"), ("c.PPTX", "pptx")]
     )
     def test_detect_format(self, name: str, expected: str) -> None:
         assert detect_format(name) == expected
+
+    def test_legacy_ppt_is_refused_with_instructions(self) -> None:
+        # The upload box no longer offers .ppt; a renamed file still gets told how to fix it.
+        with pytest.raises(UnsupportedFileError, match="Save As"):
+            detect_format("c.PPT")
 
     def test_rejects_unsupported_type(self) -> None:
         with pytest.raises(UnsupportedFileError):

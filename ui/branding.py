@@ -210,6 +210,7 @@ def _base_css() -> str:
       }}
       .ban-fact b {{ color: {BAYLOR_GREEN_DARK}; font-size: 14px; }}
       .ban-fact b.ban-unset {{ color: #8A9099; font-weight: 400; }}
+      .ban-verdict-note {{ color: #53675F; font-size: 12.5px; margin-top: 8px; }}
 
       /* ---------- results chrome ---------- */
       .ban-section {{
@@ -228,6 +229,13 @@ def _base_css() -> str:
         font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
       }}
       [data-testid="stMetricValue"] {{ color: {BAYLOR_GREEN_DARK}; }}
+      /* Button labels wrap instead of being cut to "Downl..." in narrow columns. */
+      [data-testid="stBaseButton-primary"] p, [data-testid="stBaseButton-secondary"] p,
+      .stButton button p, .stDownloadButton button p {{
+        white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25;
+      }}
+      /* Long report text (risks, questions) wraps inside its column. */
+      [data-testid="stMarkdownContainer"] {{ overflow-wrap: anywhere; }}
       [data-testid="stTabs"] button[aria-selected="true"] {{ color: {BAYLOR_GREEN}; }}
       [data-testid="stTabs"] [data-baseweb="tab-highlight"] {{ background: {BAYLOR_GOLD}; }}
     </style>
@@ -354,6 +362,7 @@ VERDICT_COLORS: dict[str, str] = {
     "UNCLEAR": "#B0771B",
     "WEAK": "#9B2C2C",
     "LIKELY PASS": "#9B2C2C",
+    "DECLINE": "#9B2C2C",
     "REVISIT AFTER MILESTONES": "#9B2C2C",
     "PASS": "#9B2C2C",
 }
@@ -373,7 +382,9 @@ def verdict_strip(st, report) -> None:
     ``st.metric`` truncates long values ("ADVANCE WITH CONDITIONS" became
     "ADV..."), so the verdict is rendered directly.
     """
-    fit, rec = report.ban_fit.value, report.recommendation.value
+    from utils.text_utils import md_escape
+
+    rec = report.recommendation.value
     facts = [
         ("Raise", report.raise_amount.display),
         ("Valuation", report.valuation.display),
@@ -381,19 +392,27 @@ def verdict_strip(st, report) -> None:
     ]
     fact_html = "".join(
         f'<div class="ban-fact"><span>{label}</span>'
-        f'<b class="{"ban-unset" if value == "Not stated" else ""}">{value}</b></div>'
+        f'<b class="{"ban-unset" if value == "Not stated" else ""}">'
+        f"{md_escape(value, html=True)}</b></div>"
         for label, value in facts
     )
-    tagline = f'<div class="ban-company-tagline">{report.tagline}</div>' if report.tagline else ""
+    tagline = (
+        f'<div class="ban-company-tagline">{md_escape(report.tagline, html=True)}</div>'
+        if report.tagline else ""
+    )
+    # One verdict. The score band is context for the number, not a second verdict.
     st.markdown(
         f'<div class="ban-verdict">'
-        f'<div class="ban-company">{report.company_name}</div>{tagline}'
+        f'<div class="ban-company">{md_escape(report.company_name, html=True)}</div>{tagline}'
         f'<div class="ban-verdict-row">'
-        f'<div class="ban-score" style="color:{verdict_color(fit)}">'
+        f'<div class="ban-score" style="color:{verdict_color(rec)}">'
         f'{report.overall_score:.0f}<span>/100</span></div>'
-        f'<span class="ban-pill" style="background:{verdict_color(fit)}">{fit}</span>'
-        f'<span class="ban-pill" style="background:{verdict_color(rec)}">{rec}</span>'
-        f"{fact_html}</div></div>",
+        f'<span class="ban-pill" style="background:{verdict_color(rec)}">Verdict: {rec}</span>'
+        f"{fact_html}</div>"
+        f'<div class="ban-verdict-note">{md_escape(report.recommendation.meaning, html=True)} '
+        f"Score band: {report.score_band.value}. "
+        f"Analysis: {md_escape(report.analysis_engine_label, html=True)}.</div>"
+        f"</div>",
         unsafe_allow_html=True,
     )
 

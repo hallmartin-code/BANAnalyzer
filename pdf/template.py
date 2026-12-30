@@ -103,6 +103,9 @@ def template_report() -> InvestmentReport:
         ("revenue_model", "[Revenue model]"),
         ("cac", "[Customer acquisition cost]"),
         ("ltv", "[Lifetime value]"),
+        ("current_runway", "[Runway before the round]"),
+        ("monthly_burn", "[Monthly burn]"),
+        ("lead_investor", "[Lead investor status]"),
         ("competitors", "[Competitors and alternatives]"),
         ("differentiation", "[Differentiation]"),
         ("intellectual_property", "[IP position]"),
@@ -160,6 +163,7 @@ def template_report() -> InvestmentReport:
     report.round_sufficiency = RoundSufficiency.UNCLEAR
     report.round_sufficiency_rationale = milestone["round_sufficiency_rationale"]
     report.ban_fit = BanFit.WEAK
+    report.score_band = BanFit.WEAK
     report.recommendation = Recommendation.REVISIT
     report.overall_score = 0.0
     report.investor_readiness = 0.0

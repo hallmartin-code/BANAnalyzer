@@ -17,7 +17,7 @@ Structure template for the single-page investment screening report produced from
 
 - **strong_positive** — dark green  #1E6B3C - score >= 7.0, STRONG FIT, YES, ADVANCE
 - **moderate_watch** — amber       #B0771B - score 5.0-6.9, MODERATE FIT, UNCLEAR, conditions
-- **weak_concern** — muted red   #9B2C2C - score < 5.0, WEAK FIT, LIKELY PASS, NO, deal killers
+- **weak_concern** — muted red   #9B2C2C - score < 5.0, WEAK FIT, LIKELY PASS, DECLINE, NO, deal killers
 - **unknown** — grey        #8A9099 - Not stated / no evidence / zero score
 - **rule** — Colour is semantic only. No decorative colour is used anywhere.
 
@@ -48,7 +48,7 @@ Every field of kind `evidence` carries this envelope:
 |---|---|---|---|---|---|
 | `company_name` | Company | text | yes | [COMPANY NAME] | — |
 | `tagline` | Tagline | text | no | [One-line positioning statement taken from the deck] | — |
-| `ban_fit` | BAN fit | enum | yes | [BAN FIT] | STRONG FIT, MODERATE FIT, WEAK FIT, LIKELY PASS |
+| `recommendation` | Verdict | enum | yes | [VERDICT] | ADVANCE TO SCREENING, ADVANCE WITH CONDITIONS, REVISIT AFTER MILESTONES, DECLINE (PASS) |
 | `overall_score` | Investor readiness | number | yes | [XX]/100 | — |
 
 ### (deal_strip — untitled chrome)
@@ -116,7 +116,7 @@ Every field of kind `evidence` carries this envelope:
 | `capital_raised` | Capital raised | evidence | yes | [Capital raised to date] | — |
 | `raise_amount` | Current raise | evidence | yes | [Amount being raised] | — |
 | `valuation` | Valuation | evidence | yes | [Pre-money valuation] | — |
-| `runway` | Runway | evidence | yes | [Runway from proceeds] | — |
+| `runway` | Runway (round) | evidence | yes | [Runway the round provides] | — |
 
 ### Investment Strengths
 
@@ -201,14 +201,14 @@ Every field of kind `evidence` carries this envelope:
 - **id:** `final_recommendation`
 - **region:** right_column
 - **layout:** verdict_block
-- **notes:** Two badges plus the readiness score. The verdict is not purely the arithmetic: critical structural findings demote it, and when they do, the override reason is printed beneath in red.
+- **notes:** One verdict badge plus the readiness score and the score band it falls in. The verdict is not purely the arithmetic: critical structural findings can lower it below the score band, and when they do the reasons are printed beneath in red.
 
 | Field | Label | Kind | Required | Placeholder | Allowed values |
 |---|---|---|---|---|---|
-| `ban_fit` | BAN fit | enum | yes | [BAN FIT] | STRONG FIT, MODERATE FIT, WEAK FIT, LIKELY PASS |
-| `recommendation` | Screening recommendation | enum | yes | [SCREENING RECOMMENDATION] | ADVANCE TO SCREENING, ADVANCE WITH CONDITIONS, REVISIT AFTER MILESTONES, PASS |
+| `recommendation` | Verdict | enum | yes | [VERDICT] | ADVANCE TO SCREENING, ADVANCE WITH CONDITIONS, REVISIT AFTER MILESTONES, DECLINE (PASS) |
+| `score_band` | Score band | enum | yes | [SCORE BAND] | STRONG FIT, MODERATE FIT, WEAK FIT, LIKELY PASS |
 | `investor_readiness` | Investor readiness | number | yes | [X.X]/10 | — |
-| `override_reasons` | Score override | list | no | [Reason the verdict was capped below the numeric score] | — |
+| `override_reasons` | Verdict lowered by | list | no | [Critical finding that lowered the verdict below the score band] | — |
 
 ### (footer — untitled chrome)
 
@@ -221,7 +221,7 @@ Every field of kind `evidence` carries this envelope:
 |---|---|---|---|---|---|
 | `source_filename` | Source file | text | yes | [source-deck-filename] | — |
 | `slide_count` | Slide count | number | yes | [N] | — |
-| `analysis_provider` | Analysis engine | text | yes | [heuristic \| anthropic \| openai] | — |
+| `analysis_provider` | Analysis engine | text | yes | [Claude (model id) \| Rule-based] | — |
 | `generated_at` | Generated | text | yes | [YYYY-MM-DD HH:MM UTC] | — |
 | `investor_network` | Network | constant | yes | [Investor network] | — |
 | `disclaimer` | Disclaimer | constant | yes | "Not stated" means the fact is absent from the deck; nothing is inferred. | — |

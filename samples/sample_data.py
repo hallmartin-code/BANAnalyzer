@@ -128,6 +128,38 @@ STATIC_SAMPLE_PAYLOAD: dict[str, Any] = {
         "mission_ethics": {"score": 6.0, "rationale": "No conflict evident; alignment not addressed."},
         "pitch_deck_quality": {"score": 7.5, "rationale": "Standard sections covered in 11 slides."},
     },
+    "ban_criteria": [
+        {
+            "criterion": "Proven entrepreneurial team",
+            "rating": "MODERATE FIT",
+            "explanation": "CEO and CTO have grid domain depth; VP of Sales is unfilled (Slide 9).",
+        },
+        {
+            "criterion": "Defensible and differentiated opportunity",
+            "rating": "STRONG FIT",
+            "explanation": "Two issued US patents on feeder-level state estimation (Slide 8).",
+        },
+        {
+            "criterion": "Paying customers or meaningful traction",
+            "rating": "STRONG FIT",
+            "explanation": "$1.4M ARR across 9 paying customers, growing 140% (Slide 4).",
+        },
+        {
+            "criterion": "Fundable and scalable business",
+            "rating": "MODERATE FIT",
+            "explanation": "78% gross margin SaaS, slowed by a nine-month sales cycle (Slide 6).",
+        },
+        {
+            "criterion": "Credible exit strategy",
+            "rating": "WEAK FIT",
+            "explanation": "One comparable OEM acquisition; no named acquirers (Slide 11).",
+        },
+        {
+            "criterion": "Mission and ethics compatibility",
+            "rating": "MODERATE FIT",
+            "explanation": "No conflict evident; the deck does not address alignment.",
+        },
+    ],
     "strengths": [
         "$1.4M ARR growing 140% year-over-year across 9 paying customers (Slide 4).",
         "78% gross margin on a software-only deployment (Slide 6).",

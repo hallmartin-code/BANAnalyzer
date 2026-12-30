@@ -31,7 +31,8 @@ os.environ.setdefault("PYMUPDF_SUGGEST_LAYOUT_ANALYZER", "0")
 # --------------------------------------------------------------------------
 # Upload / extraction limits
 # --------------------------------------------------------------------------
-SUPPORTED_EXTENSIONS: Final[tuple[str, ...]] = (".pdf", ".ppt", ".pptx")
+#: Legacy binary .ppt is not offered: python-pptx cannot read it (save as .pptx first).
+SUPPORTED_EXTENSIONS: Final[tuple[str, ...]] = (".pdf", ".pptx")
 MAX_UPLOAD_MB: Final[int] = int(os.getenv("BAN_MAX_UPLOAD_MB", "40"))
 MAX_SLIDES: Final[int] = int(os.getenv("BAN_MAX_SLIDES", "120"))
 
@@ -48,14 +49,28 @@ MAX_VISION_SLIDES: Final[int] = int(os.getenv("BAN_MAX_VISION_SLIDES", "8"))
 # --------------------------------------------------------------------------
 # LLM configuration
 # --------------------------------------------------------------------------
-DEFAULT_ANTHROPIC_MODEL: Final[str] = os.getenv("BAN_ANTHROPIC_MODEL", "claude-opus-5")
+DEFAULT_ANTHROPIC_MODEL: Final[str] = os.getenv("BAN_ANTHROPIC_MODEL", "claude-opus-5-5")
 DEFAULT_OPENAI_MODEL: Final[str] = os.getenv("BAN_OPENAI_MODEL", "gpt-4o")
-LLM_MAX_TOKENS: Final[int] = int(os.getenv("BAN_LLM_MAX_TOKENS", "12000"))
+
+#: Output ceiling per request. On current Claude models thinking is always on and
+#: its tokens count against this limit, so it must leave room for the reasoning
+#: *and* the full JSON report. 12,000 was too small: the answer was cut off and
+#: the tail of the JSON (scores, risks, questions...) went missing. Requests are
+#: streamed, so a large ceiling does not hit HTTP timeouts.
+LLM_MAX_TOKENS: Final[int] = int(os.getenv("BAN_LLM_MAX_TOKENS", "64000"))
+
+#: Reasoning effort for Claude (low | medium | high | xhigh | max). Claude Opus 5.5
+#: defaults to "medium" when this is omitted; screening is judgement-heavy work.
+LLM_EFFORT: Final[str] = os.getenv("BAN_LLM_EFFORT", "high")
+
+#: Retry a Claude refusal on another model server-side ("default" routing).
+#: Set to 0 to disable, e.g. on a platform that does not offer fallbacks.
+LLM_REFUSAL_FALLBACK: Final[bool] = os.getenv("BAN_LLM_REFUSAL_FALLBACK", "1") == "1"
 
 #: Sampling temperature. Applied to OpenAI only -- current Claude models reject
 #: sampling parameters, so the Anthropic path sends none.
 LLM_TEMPERATURE: Final[float] = float(os.getenv("BAN_LLM_TEMPERATURE", "0.0"))
-LLM_TIMEOUT_SECONDS: Final[float] = float(os.getenv("BAN_LLM_TIMEOUT", "180"))
+LLM_TIMEOUT_SECONDS: Final[float] = float(os.getenv("BAN_LLM_TIMEOUT", "600"))
 
 #: How many characters of deck text are handed to the model.
 MAX_CONTEXT_CHARS: Final[int] = int(os.getenv("BAN_MAX_CONTEXT_CHARS", "120000"))

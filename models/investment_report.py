@@ -46,6 +46,8 @@ class FitRating(str, Enum):
 
 
 class BanFit(str, Enum):
+    """Fit band. Shown as context for the score, never as a second verdict."""
+
     STRONG = "STRONG FIT"
     MODERATE = "MODERATE FIT"
     WEAK = "WEAK FIT"
@@ -53,10 +55,57 @@ class BanFit(str, Enum):
 
 
 class Recommendation(str, Enum):
+    """The single screening verdict shown on the report.
+
+    ``PASS`` is investor shorthand for *decline*; the label says so explicitly so
+    it cannot be read as "passed the screen".
+    """
+
     ADVANCE = "ADVANCE TO SCREENING"
     ADVANCE_CONDITIONS = "ADVANCE WITH CONDITIONS"
     REVISIT = "REVISIT AFTER MILESTONES"
-    PASS = "PASS"
+    PASS = "DECLINE (PASS)"
+
+    @property
+    def meaning(self) -> str:
+        """One-line plain-English reading of the verdict."""
+        return _RECOMMENDATION_MEANING[self]
+
+
+_RECOMMENDATION_MEANING: dict[Recommendation, str] = {
+    Recommendation.ADVANCE: "Advance the company to full BAN screening.",
+    Recommendation.ADVANCE_CONDITIONS: (
+        "Advance to screening once the listed questions are answered."
+    ),
+    Recommendation.REVISIT: "Do not advance now; revisit after the next milestone.",
+    Recommendation.PASS: "Decline: do not advance this company to screening.",
+}
+
+
+#: Score bands, highest first: (lowest score in the band, band). Scoring uses these.
+SCORE_BANDS: tuple[tuple[float, BanFit], ...] = (
+    (72.0, BanFit.STRONG),
+    (58.0, BanFit.MODERATE),
+    (42.0, BanFit.WEAK),
+    (0.0, BanFit.LIKELY_PASS),
+)
+
+#: The verdict each score band gives on its own, before critical findings.
+BAND_VERDICT: dict[BanFit, Recommendation] = {
+    BanFit.STRONG: Recommendation.ADVANCE,
+    BanFit.MODERATE: Recommendation.ADVANCE_CONDITIONS,
+    BanFit.WEAK: Recommendation.REVISIT,
+    BanFit.LIKELY_PASS: Recommendation.PASS,
+}
+
+
+def band_range(fit: BanFit) -> str:
+    """Score range of a band, e.g. '58-71'."""
+    for i, (low, band) in enumerate(SCORE_BANDS):
+        if band is fit:
+            high = 100 if i == 0 else int(SCORE_BANDS[i - 1][0]) - 1
+            return f"{int(low)}\u2013{high}"
+    return ""
 
 
 class Severity(str, Enum):
@@ -338,7 +387,14 @@ class InvestmentReport(BaseModel):
     amount_committed: EvidenceField = Field(default_factory=EvidenceField.not_stated)
     capital_raised: EvidenceField = Field(default_factory=EvidenceField.not_stated)
     use_of_proceeds: EvidenceField = Field(default_factory=EvidenceField.not_stated)
+    #: Runway the round provides (post-round).
     runway: EvidenceField = Field(default_factory=EvidenceField.not_stated)
+    #: Runway the company has today, before the round closes.
+    current_runway: EvidenceField = Field(default_factory=EvidenceField.not_stated)
+    #: Monthly cash burn as the deck states it (used to check the runway in code).
+    monthly_burn: EvidenceField = Field(default_factory=EvidenceField.not_stated)
+    #: What the deck says about a lead investor, verbatim (e.g. 'being finalized').
+    lead_investor: EvidenceField = Field(default_factory=EvidenceField.not_stated)
 
     # -- traction (kept deliberately separate, never merged) ------------------
     revenue: EvidenceField = Field(default_factory=EvidenceField.not_stated)
@@ -388,6 +444,9 @@ class InvestmentReport(BaseModel):
     round_sufficiency: RoundSufficiency = RoundSufficiency.UNCLEAR
     round_sufficiency_rationale: str = NOT_STATED
 
+    #: Fit band implied by the numeric score alone, before critical findings.
+    score_band: BanFit = BanFit.WEAK
+    #: Fit after critical findings (drives the recommendation).
     ban_fit: BanFit = BanFit.WEAK
     recommendation: Recommendation = Recommendation.REVISIT
     investment_thesis: str = NOT_STATED
@@ -396,13 +455,17 @@ class InvestmentReport(BaseModel):
     source_filename: str | None = None
     slide_count: int = 0
     analysis_provider: str = "heuristic"
+    #: Model that produced the analysis (e.g. ``claude-opus-5-5``); None for rules only.
+    analysis_model: str | None = None
+    #: Analytical sections the model did not supply and the rules filled in.
+    rule_filled_sections: list[str] = Field(default_factory=list)
     score_overridden: bool = False
     override_reasons: list[str] = Field(default_factory=list)
     extraction_warnings: list[str] = Field(default_factory=list)
     generated_at: str | None = None
 
     # -- coercion ------------------------------------------------------------
-    @field_validator("ban_fit", mode="before")
+    @field_validator("ban_fit", "score_band", mode="before")
     @classmethod
     def _fit(cls, v: Any) -> Any:
         if isinstance(v, str):
@@ -431,7 +494,7 @@ class InvestmentReport(BaseModel):
                 return Recommendation.ADVANCE_CONDITIONS
             if "ADVANCE" in key:
                 return Recommendation.ADVANCE
-            if key == "PASS":
+            if key == "PASS" or "DECLINE" in key:
                 return Recommendation.PASS
             return Recommendation.REVISIT
         return v
@@ -464,6 +527,56 @@ class InvestmentReport(BaseModel):
         for name in type(self.maturity).model_fields:
             out[f"maturity.{name}"] = getattr(self.maturity, name)
         return out
+
+    @property
+    def analysis_engine_label(self) -> str:
+        """Human-readable engine line, e.g. ``Claude (claude-opus-5-5)``."""
+        names = {"anthropic": "Claude", "openai": "OpenAI", "heuristic": "Rule-based"}
+        name = names.get(self.analysis_provider, self.analysis_provider)
+        label = f"{name} ({self.analysis_model})" if self.analysis_model else name
+        if self.rule_filled_sections:
+            label += " + rule-based for " + ", ".join(self.rule_filled_sections)
+        return label
+
+    @property
+    def verdict_lowered(self) -> bool:
+        """True when critical findings actually moved the verdict below the score band."""
+        return self.score_overridden and self.ban_fit != self.score_band
+
+    @property
+    def override_heading(self) -> str:
+        """Lead-in for the list of critical findings."""
+        if self.verdict_lowered:
+            return f"Verdict lowered below the {self.score_band.value} score band by"
+        return "Critical findings"
+
+    @property
+    def band_verdict(self) -> Recommendation:
+        """The verdict the score band alone would give, before critical findings."""
+        return BAND_VERDICT[self.score_band]
+
+    @property
+    def band_sentence(self) -> str:
+        """'Score 59/100 is in the MODERATE FIT band (58-71), which alone gives ...'."""
+        return (
+            f"Score {self.overall_score:.0f}/100 is in the {self.score_band.value} band "
+            f"({band_range(self.score_band)}), which on its own gives "
+            f"{self.band_verdict.value}."
+        )
+
+    @property
+    def verdict_explanation(self) -> str:
+        """Why the verdict is what it is, relative to the score band."""
+        text = self.band_sentence
+        if self.recommendation is not self.band_verdict:
+            text += f" Without the findings below, the verdict would be {self.band_verdict.value}."
+        if self.score_overridden and self.override_reasons:
+            text += (
+                f" {self.override_heading}: "
+                + "; ".join(r.rstrip(".") for r in self.override_reasons)
+                + "."
+            )
+        return text
 
     def known_fields(self) -> dict[str, EvidenceField]:
         return {k: v for k, v in self.evidence_fields().items() if v.is_known}

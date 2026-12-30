@@ -48,7 +48,7 @@ and whether further financing will probably be required.
 EVIDENCE_FIELDS: tuple[str, ...] = (
     "industry", "stage", "headquarters", "founded",
     "raise_amount", "valuation", "security_type", "amount_committed", "capital_raised",
-    "use_of_proceeds", "runway",
+    "use_of_proceeds", "runway", "current_runway", "monthly_burn", "lead_investor",
     "revenue", "growth", "customers", "contracted_revenue", "pipeline", "pilots",
     "letters_of_intent", "partnerships", "retention",
     "tam", "sam", "som", "revenue_model", "gross_margin", "cac", "ltv",
@@ -75,14 +75,9 @@ def _evidence_shape() -> dict[str, Any]:
     }
 
 
-def output_schema() -> dict[str, Any]:
-    """The JSON contract handed to the model (also used in tests)."""
+def analysis_schema() -> dict[str, Any]:
+    """The analytical sections of the contract (everything except evidence fields)."""
     return {
-        "company_name": "string",
-        "tagline": "string or null",
-        "investment_thesis": "50-75 words, analytical not promotional (MANDATORY)",
-        **{name: _evidence_shape() for name in EVIDENCE_FIELDS},
-        "maturity": {name: _evidence_shape() for name in MATURITY_FIELDS},
         "scores": {
             name: {"score": "number 0-10", "rationale": "one sentence"}
             for name in WEIGHTS
@@ -117,6 +112,23 @@ def output_schema() -> dict[str, Any]:
     }
 
 
+def output_schema() -> dict[str, Any]:
+    """The JSON contract handed to the model (also used in tests).
+
+    The analytical sections come *before* the long run of evidence objects. If an
+    answer is ever cut short, what is lost is evidence the deterministic parser
+    can backfill -- not the scores, risks and questions only the model writes.
+    """
+    return {
+        "company_name": "string",
+        "tagline": "string or null",
+        "investment_thesis": "50-75 words, analytical not promotional (MANDATORY)",
+        **analysis_schema(),
+        **{name: _evidence_shape() for name in EVIDENCE_FIELDS},
+        "maturity": {name: _evidence_shape() for name in MATURITY_FIELDS},
+    }
+
+
 ANALYSIS_INSTRUCTIONS = """Analyse the pitch deck below against the Baylor Angel Network \
 investment criteria and return a SINGLE JSON object matching the schema exactly.
 
@@ -134,10 +146,34 @@ they are correct, correct them where the surrounding context shows they are wron
 them with anything they missed:
 {anchors}
 
+FIELD RULES
+- "runway" is the runway the round being raised provides (post-round). "current_runway"
+  is the runway the company has today, before the round. Never report one as the other.
+- "monthly_burn" is the monthly cash burn the deck states. Do not compute runway from it;
+  the application does that arithmetic itself. Quote the deck's runway figure only.
+- "growth" is growth of THIS company's revenue, customers or usage. A market, price or
+  cost trend ("fertilizer prices up 40% since 2021") is never "growth".
+- "lead_investor" quotes what the deck says about a lead (e.g. "Lead investor being
+  finalized"). Never write "no lead" when the deck says a lead is being finalized, in
+  negotiation, or committed; use the deck's wording in concerns, risks and deal killers.
+- "team_summary" names every person the deck presents - founders, executives, other
+  key hires and advisors - each with their role, e.g. "Jane Doe (CEO); John Roe (CTO);
+  Dr. Ann Poe (Advisor)". Do not stop at the CEO.
+- "competitors", "differentiation", "exit_strategy" and "named_acquirers": if the deck
+  has a slide on the topic, report what it says. "Not stated" means the deck is silent.
+- "revenue_model" includes pricing when the deck states it (e.g. "$X per unit per year
+  subscription").
+- A TAM shown as a calculation (units x price) has a stated methodology; say so.
+- Write money with its currency symbol exactly as the deck does ("$640,000", "$4.25").
+- Ask questions and name risks that fit THIS deck. Do not ask about LOIs, pilots or
+  any other item the deck does not mention.
+
 OUTPUT
 - Return JSON only. No prose, no markdown fence.
-- Every field in the schema must be present. "investment_thesis" is mandatory and is
-  easy to forget because the object is long - write it before the evidence fields.
+- Every field in the schema must be present, in schema order: the analytical sections
+  ("investment_thesis", "scores", "ban_criteria", "strengths", "concerns",
+  "deal_killers", "investor_questions", "risks", "next_milestone",
+  "round_sufficiency") come first, then the evidence objects.
 - "risks" must contain exactly 5 entries; "investor_questions" exactly 5.
 - "deal_killers" may be an empty list. Do not manufacture one to fill the section.
 
@@ -160,6 +196,32 @@ def build_analysis_prompt(anchors: dict[str, str] | None = None) -> str:
         categories=categories,
         anchors=anchor_text,
         schema=json.dumps(output_schema(), indent=2),
+    )
+
+
+REPAIR_INSTRUCTIONS = """An earlier analysis of the pitch deck below came back without these required sections: {missing}.
+
+Return a SINGLE JSON object containing exactly those keys, filled in according to the schema and the evidence rules. Use only the deck. Return JSON only.
+
+For context, the analysis already established:
+{established}
+
+SCHEMA (only the keys listed above are wanted)
+{schema}
+"""
+
+
+def build_repair_prompt(missing: list[str], established: dict[str, str]) -> str:
+    """Ask only for the sections a previous answer left out."""
+    full = output_schema()
+    wanted = {key: full[key] for key in missing if key in full}
+    if "round_sufficiency" in missing and "round_sufficiency_rationale" in full:
+        wanted["round_sufficiency_rationale"] = full["round_sufficiency_rationale"]
+    facts = "\n".join(f"- {k}: {v}" for k, v in established.items()) or "- (nothing)"
+    return REPAIR_INSTRUCTIONS.format(
+        missing=", ".join(missing),
+        established=facts,
+        schema=json.dumps(wanted, indent=2),
     )
 
 

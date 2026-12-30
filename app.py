@@ -33,6 +33,7 @@ from pipeline import (
     should_send_email,
 )
 from utils.file_utils import output_path_for
+from utils.text_utils import md_escape
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +62,9 @@ def run_demo() -> int:
     print(f"Company:      {report.company_name}")
     print(f"Provider:     {outcome.provider_used}")
     print(f"Score:        {report.overall_score}/100  ({report.investor_readiness}/10)")
-    print(f"BAN fit:      {report.ban_fit.value}")
-    print(f"Recommend:    {report.recommendation.value}")
+    print(f"Verdict:      {report.recommendation.value} ({report.recommendation.meaning})")
+    print(f"Score band:   {report.score_band.value}")
+    print(f"Engine:       {report.analysis_engine_label}")
     print(f"Validation:   {outcome.validation.summary()}")
     print(f"PDF:          {result.path}  ({result.page_count} page)")
     if result.warnings:
@@ -94,11 +96,11 @@ def _sidebar(st) -> tuple[UserOverrides, RunOptions]:
 
     st.sidebar.header("Analysis engine")
     provider_label = {
-        "anthropic": "Anthropic Claude",
-        "openai": "OpenAI",
+        "anthropic": f"Claude ({config.anthropic_model})",
+        "openai": f"OpenAI ({config.openai_model})",
         "heuristic": "No API key found",
     }[config.preferred_provider]
-    st.sidebar.caption(f"Detected provider: **{provider_label}**")
+    st.sidebar.caption(f"Analysis model: **{provider_label}**")
     use_llm = st.sidebar.toggle(
         "Use AI analysis", value=config.has_llm, disabled=not config.has_llm
     )
@@ -192,13 +194,37 @@ def _render_email_status(st) -> None:
         )
 
 
+def verdict_logic_markdown(report: InvestmentReport) -> str:
+    """The score bands, where this score falls, and what the findings changed."""
+    from models.investment_report import BAND_VERDICT, SCORE_BANDS, band_range
+
+    rows = ["| Score | Band | Verdict from the score alone |", "|---|---|---|"]
+    for _, band in SCORE_BANDS:
+        cells = [band_range(band), band.value, BAND_VERDICT[band].value]
+        if band is report.score_band:
+            cells = [f"**{c}** ◀" if i == 2 else f"**{c}**" for i, c in enumerate(cells)]
+        rows.append("| " + " | ".join(cells) + " |")
+    lines = [md_escape(report.band_sentence)]
+    if report.recommendation is not report.band_verdict:
+        lines.append(
+            f"**Without the findings below the verdict would be {report.band_verdict.value}.** "
+            f"With them it is **{report.recommendation.value}**."
+        )
+    else:
+        lines.append(f"The verdict is **{report.recommendation.value}**.")
+    text = "\n\n".join(lines) + "\n\n" + "\n".join(rows)
+    if report.score_overridden and report.override_reasons:
+        text += f"\n\n**{md_escape(report.override_heading)}:**\n" + "\n".join(
+            f"- {md_escape(reason)}" for reason in report.override_reasons
+        )
+    return text
+
+
 def _render_header(st, report: InvestmentReport) -> None:
     branding.verdict_strip(st, report)
-    if report.score_overridden:
-        st.warning(
-            "Score override applied — critical findings cap the verdict:\n\n"
-            + "\n".join(f"- {reason}" for reason in report.override_reasons)
-        )
+    lowered = report.recommendation is not report.band_verdict
+    with st.expander("How this verdict was reached", expanded=lowered or report.score_overridden):
+        st.markdown(verdict_logic_markdown(report))
 
 
 def _render_analysis(st, outcome: AnalysisOutcome) -> None:
@@ -207,36 +233,36 @@ def _render_analysis(st, outcome: AnalysisOutcome) -> None:
     with left:
         st.markdown("**Investment strengths**")
         for item in report.strengths:
-            st.markdown(f"- {item}")
+            st.markdown(f"- {md_escape(item)}")
         st.markdown("**Top risks**")
         for risk in report.risks:
             st.markdown(
-                f"- **{risk.severity.value}/{risk.probability.value}** — {risk.risk}  \n"
-                f"  <span style='color:#6B7280'>{risk.evidence}</span>",
+                f"- **{risk.severity.value}/{risk.probability.value}** — {md_escape(risk.risk)}  \n"
+                f"  <span style='color:#6B7280'>{md_escape(risk.evidence, html=True)}</span>",
                 unsafe_allow_html=True,
             )
     with right:
         st.markdown("**Investment concerns**")
         for item in report.concerns:
-            st.markdown(f"- {item}")
+            st.markdown(f"- {md_escape(item)}")
         st.markdown("**Deal killers**")
         if report.deal_killers:
             for item in report.deal_killers:
-                st.markdown(f"- :red[{item}]")
+                st.markdown(f"- :red[{md_escape(item)}]")
         else:
             st.markdown("- :gray[No immediate deal killer identified from presentation.]")
         st.markdown("**Investor questions**")
         for item in report.investor_questions:
-            st.markdown(f"- {item}")
+            st.markdown(f"- {md_escape(item)}")
 
     st.markdown("**Next milestone**")
-    st.write(report.next_milestone)
+    st.markdown(md_escape(report.next_milestone))
     st.markdown(
         f"**Round sufficient to reach it?** `{report.round_sufficiency.value}` — "
-        f"{report.round_sufficiency_rationale}"
+        f"{md_escape(report.round_sufficiency_rationale)}"
     )
     st.markdown("**Investment thesis**")
-    st.write(report.investment_thesis)
+    st.markdown(md_escape(report.investment_thesis))
 
     st.markdown("**BAN criteria**")
     st.dataframe(
@@ -248,7 +274,7 @@ def _render_analysis(st, outcome: AnalysisOutcome) -> None:
             }
             for c in report.ban_criteria
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -258,7 +284,7 @@ def _render_analysis(st, outcome: AnalysisOutcome) -> None:
             {"Category": key.replace("_", " ").title(), "Score": s.score, "Rationale": s.rationale}
             for key, s in report.scores.as_dict().items()
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -281,7 +307,7 @@ def _render_extracted(st, outcome: AnalysisOutcome) -> None:
     only_found = st.checkbox("Show only fields found in the deck", value=True)
     st.dataframe(
         [r for r in rows if not only_found or r["Value"] != "Not stated"],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -292,7 +318,7 @@ def _render_evidence(st, outcome: AnalysisOutcome) -> None:
     if outcome.notes:
         with st.expander("Validation adjustments"):
             for note in outcome.notes:
-                st.markdown(f"- {note}")
+                st.markdown(f"- {md_escape(note)}")
 
     known = report.known_fields()
     if not known:
@@ -306,7 +332,7 @@ def _render_evidence(st, outcome: AnalysisOutcome) -> None:
     )
     field = known[choice]
     st.markdown(
-        f"**Value:** {field.value}  \n"
+        f"**Value:** {md_escape(str(field.value))}  \n"
         f"**Source:** {field.source or 'not cited'}  \n"
         f"**Status:** {STATUS_BADGES[field.status]}  \n"
         f"**Confidence:** {field.confidence_label.value if field.confidence_label else '—'}"
@@ -333,11 +359,24 @@ def _render_deck(st, outcome: AnalysisOutcome) -> None:
         f"{deck.source_filename}"
     )
     for warning in deck.warnings:
-        st.warning(warning)
+        st.warning(md_escape(warning))
     for slide in deck.slides:
         flag = " · flagged for visual review" if slide.needs_visual_review else ""
-        with st.expander(f"{slide.label}: {slide.title or '(untitled)'}{flag}"):
+        with st.expander(f"{slide.label}: {md_escape(slide.title or '(untitled)')}{flag}"):
             st.text(slide.text or "(no machine-readable text on this slide)")
+
+
+def _export(st, kind: str, outcome: AnalysisOutcome) -> bytes:
+    """Word/JSON bytes, built once per analysis and cached in the session."""
+    from exports import report_docx_bytes, report_json_bytes
+
+    key = f"export_{kind}"
+    cached = st.session_state.get(key)
+    if cached is not None and cached[0] is outcome:
+        return cached[1]
+    data = report_docx_bytes(outcome) if kind == "docx" else report_json_bytes(outcome)
+    st.session_state[key] = (outcome, data)
+    return data
 
 
 def _password_gate(st) -> bool:
@@ -409,15 +448,23 @@ def _landing(st, overrides: UserOverrides, options: RunOptions) -> None:
             label_visibility="collapsed",
         )
         branding.formats_note(st)
+        if config.has_llm and options.use_llm:
+            model = (
+                config.anthropic_model if config.preferred_provider == "anthropic"
+                else config.openai_model
+            )
+            st.caption(f"Analysis model: {model}")
+        else:
+            st.caption("Analysis: rule-based (no AI model)")
 
         if st.button(
-            "Generate investor one-pager", type="primary", use_container_width=True,
+            "Generate investor one-pager", type="primary", width="stretch",
             disabled=upload is None,
         ):
             _run_pipeline(st, upload, overrides, options)
             st.rerun()
 
-        if st.button("Preview with a sample deck", use_container_width=True):
+        if st.button("Preview with a sample deck", width="stretch"):
             from samples.sample_data import sample_outcome
 
             with st.spinner("Running the offline sample…"):
@@ -429,7 +476,8 @@ def _landing(st, overrides: UserOverrides, options: RunOptions) -> None:
         branding.disclosure(
             st,
             ai_enabled=config.has_llm and options.use_llm,
-            email_recipients=config.email_to if config.email_enabled else (),
+            # Follows the sidebar switch: no "is emailed to" when it is off.
+            email_recipients=config.email_to if should_send_email(options) else (),
         )
 
 
@@ -439,12 +487,21 @@ def _results(st, outcome: AnalysisOutcome, options: RunOptions) -> None:
     branding.brand_lockup(st)
 
     if outcome.llm_error:
+        st.error(
+            md_escape(
+                f"Claude's analysis failed: {outcome.llm_error}. This entire report was produced "
+                "by the rule-based engine, which reads the deck less completely. Re-run the "
+                "analysis before relying on it."
+            )
+        )
+    elif outcome.report.rule_filled_sections:
         st.warning(
-            f"AI analysis was unavailable ({outcome.llm_error}). "
-            "The rule-based analysis was used instead."
+            "Claude did not supply every section. Filled by the rule-based engine: "
+            + ", ".join(outcome.report.rule_filled_sections)
+            + "."
         )
     for warning in outcome.report.extraction_warnings:
-        st.info(warning)
+        st.info(md_escape(warning))
 
     _render_header(st, outcome.report)
 
@@ -464,7 +521,10 @@ def _results(st, outcome: AnalysisOutcome, options: RunOptions) -> None:
         st.success(f"One-pager ready ({status}).")
         for warning in result.warnings:
             st.warning(warning)
-        actions = st.columns([1, 1, 1, 2])
+        stem = Path(result.path).stem
+        # Two short rows rather than five narrow columns: with the sidebar open,
+        # five columns cut the labels to "Downl..." and "Screen an...".
+        actions = st.columns(3)
         with actions[0]:
             st.download_button(
                 "Download PDF",
@@ -472,12 +532,30 @@ def _results(st, outcome: AnalysisOutcome, options: RunOptions) -> None:
                 file_name=Path(result.path).name,
                 mime="application/pdf",
                 type="primary",
+                width="stretch",
             )
         with actions[1]:
-            if config.email_enabled and st.button("Email report"):
-                _send_email(st, outcome, result.path)
+            st.download_button(
+                "Word (editable)",
+                data=_export(st, "docx", outcome),
+                file_name=f"{stem}.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                width="stretch",
+            )
         with actions[2]:
-            if st.button("Screen another deck"):
+            st.download_button(
+                "JSON",
+                data=_export(st, "json", outcome),
+                file_name=f"{stem}.json",
+                mime="application/json",
+                width="stretch",
+            )
+        more = st.columns(3)
+        with more[0]:
+            if config.email_enabled and st.button("Email report", width="stretch"):
+                _send_email(st, outcome, result.path)
+        with more[1]:
+            if st.button("Screen another deck", width="stretch"):
                 for key in ("outcome", "pdf", "email"):
                     st.session_state.pop(key, None)
                 st.rerun()

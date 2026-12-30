@@ -95,7 +95,8 @@ class TestStructureSpec:
             section = STRUCTURE.section(section_id)
             return next(f.allowed_values for f in section.fields if f.key == key)
 
-        assert set(allowed("final_recommendation", "ban_fit")) == {m.value for m in BanFit}
+        assert set(allowed("final_recommendation", "score_band")) == {m.value for m in BanFit}
+        assert set(allowed("identity", "recommendation")) == {m.value for m in Recommendation}
         assert set(allowed("final_recommendation", "recommendation")) == {
             m.value for m in Recommendation
         }
@@ -184,9 +185,9 @@ class TestTemplatePdf:
             "[Amount being raised]",
             "[Pre-money valuation]",
             "[Revenue / ARR]",
-            "[Runway from proceeds]",
-            "[BAN FIT]",
-            "[SCREENING RECOMMENDATION]",
+            "[Runway the round provides]",
+            "[VERDICT]",
+            "[SCORE BAND]",
             "[YES / NO / UNCLEAR]",
             "[XX]/100",
             "[X.X]/10",

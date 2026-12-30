@@ -150,7 +150,9 @@ class TestScoreRendering:
         report.score_overridden = True
         report.override_reasons = ["Deal killer identified: IP ownership is unclear."]
         result = generate_pdf(report, tmp_path / "override.pdf")
-        assert "Score override" in page_text(result.path)
+        text = page_text(result.path)
+        assert report.override_heading.split(" score")[0] in text
+        assert "IP ownership is unclear" in text
 
 
 class TestLayoutPrimitives:

@@ -59,6 +59,64 @@ def _cite(field: EvidenceField | None) -> str:
     return f" ({field.source})" if field.source else ""
 
 
+def _sentence(text: str) -> str:
+    """Upper-case the first character only.
+
+    ``str.capitalize()`` also lower-cases everything after it, which turned deck
+    quotes such as "ARR $640,000 at Nov 30" into "arr $640,000 at nov 30".
+    """
+    text = text.strip()
+    return text[:1].upper() + text[1:] if text else text
+
+
+def _bare(field: EvidenceField | None, *labels: str) -> str:
+    """The value without a repeated label: '74% gross margin' -> '74%'."""
+    text = _val(field)
+    for label in labels:
+        text = re.sub(rf"\s*\b{re.escape(label)}\b\s*$", "", text, flags=re.I)
+        text = re.sub(rf"^\s*{re.escape(label)}\b\s*[:\-]?\s*", "", text, flags=re.I)
+    return text.strip() or _val(field)
+
+
+def _customer_phrase(field: EvidenceField | None) -> str:
+    """'42' -> '42 customers'; '42 farms' stays '42 farms'."""
+    text = _val(field)
+    return text if re.search(r"[A-Za-z]", text) else f"{text} customers"
+
+
+def _customer_count(field: EvidenceField | None) -> int | None:
+    match = re.search(r"\d[\d,]*", _val(field)) if _known(field) else None
+    return int(match.group(0).replace(",", "")) if match else None
+
+
+#: A TAM line that shows its arithmetic ("310M acres x $4.25") has a methodology.
+_TAM_METHOD_RE = re.compile(
+    r"\d[\d,.]*\s*[A-Za-z]*\b[^\n]{0,40}?(?:\s[x×*]\s|\btimes\b|×)[^\n]{0,20}?\d"
+    r"|bottom[- ]up|methodology|source:",
+    re.I,
+)
+
+
+def tam_methodology(report: InvestmentReport, deck: DeckDocument | None = None) -> str | None:
+    """The deck line showing how the TAM was built, if it shows one."""
+    if not _known(report.tam):
+        return None
+    candidates = [report.tam.evidence or "", str(report.tam.value)]
+    if deck is not None and report.tam.source:
+        number = re.sub(r"\D", "", report.tam.source)
+        slide = deck.slide(int(number)) if number else None
+        if slide is not None:
+            candidates.extend(slide.text.split("\n"))
+    for text in candidates:
+        if text and _TAM_METHOD_RE.search(text):
+            return truncate(text.strip(), 120)
+    return None
+
+
+def _has_section(deck: DeckDocument | None, name: str) -> bool:
+    return deck is not None and name in deck_sections(deck)
+
+
 def deck_sections(deck: DeckDocument) -> set[str]:
     """Which standard pitch-deck sections appear as slide titles."""
     present: set[str] = set()
@@ -86,19 +144,28 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
     ip_text = (report.intellectual_property.value or "").lower()
     margin = _percent(report.gross_margin)
 
+    team_evidence = f"{team_text} {(report.team_summary.evidence or '').lower()}"
+    people = [p.strip() for p in _val(report.team_summary).split(";") if p.strip()]
     team = _bounded(
         1.0,
         [
-            (_known(report.team_summary), 3.0),
-            (contains_any(team_text, ("exit", "acquired", "ipo")), 2.0),
-            (contains_any(team_text, ("phd", "professor", "national lab", "years at")), 1.5),
+            (_known(report.team_summary), 2.5),
+            (contains_any(team_evidence, ("exit", "acquired", "ipo")), 1.5),
+            (contains_any(team_evidence, ("phd", "dr.", "professor", "national lab", "years at",
+                                          "years in", "former", "built")), 1.0),
             (contains_any(team_text, ("ceo", "founder", "co-founder")), 1.0),
+            (contains_any(team_text, ("cto", "chief technology", "head of engineering")), 0.5),
+            (contains_any(team_text, ("head of sales", "vp sales", "cro", "chief revenue",
+                                      "coo", "cfo")), 0.5),
+            (contains_any(team_text, ("advisor", "adviser", "board")), 0.5),
+            (len(people) >= 3, 0.5),
             ("team" in sections, 0.5),
-            (not _known(report.leadership_gaps), 1.0),
+            (not _known(report.leadership_gaps), 0.5),
         ],
     )
     team_rationale = (
-        f"Team evidence: {truncate(_val(report.team_summary), 90)}{_cite(report.team_summary)}."
+        f"{len(people)} people named{_cite(report.team_summary)}: "
+        f"{truncate('; '.join(people), 160)}."
         if _known(report.team_summary)
         else "No founder or leadership detail is stated in the deck."
     )
@@ -125,13 +192,17 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
             (_known(report.growth), 0.5),
         ],
     )
-    market_rationale = (
-        f"TAM {_val(report.tam)}{_cite(report.tam)}; SAM {_val(report.sam)}."
-        if _known(report.tam)
-        else "No addressable market figure is stated in the deck."
-    )
-    if _known(report.tam) and report.tam.status is EvidenceStatus.UNVERIFIED_CLAIM:
-        market_rationale += " TAM is asserted without a stated methodology."
+    tam_method = tam_methodology(report, deck)
+    market = _bounded(market, [(tam_method is not None, 1.0)])
+    if _known(report.tam):
+        market_rationale = f"TAM {_val(report.tam)}{_cite(report.tam)}"
+        market_rationale += f"; SAM {_val(report.sam)}." if _known(report.sam) else "; no SAM stated."
+        if tam_method:
+            market_rationale += f" Built bottom-up: {tam_method}."
+        elif report.tam.status is EvidenceStatus.UNVERIFIED_CLAIM:
+            market_rationale += " TAM is asserted without a stated methodology."
+    else:
+        market_rationale = "No addressable market figure is stated in the deck."
 
     traction = _bounded(
         0.5,
@@ -145,17 +216,22 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
         ],
     )
     traction_bits = [
-        f"revenue {_val(report.revenue)}" if _known(report.revenue) else "no revenue stated",
-        f"{_val(report.customers)} customers" if _known(report.customers) else "no customer count stated",
+        f"revenue {_val(report.revenue)}{_cite(report.revenue)}" if _known(report.revenue)
+        else "no revenue stated",
+        _customer_phrase(report.customers) if _known(report.customers)
+        else "no customer count stated",
     ]
+    if _known(report.growth):
+        traction_bits.append(f"growth {_val(report.growth)}")
     if _known(report.pilots) or _known(report.letters_of_intent):
         traction_bits.append("pilots/LOIs counted separately from revenue")
-    traction_rationale = "; ".join(traction_bits).capitalize() + "."
+    traction_rationale = _sentence("; ".join(traction_bits)) + "."
 
     business_model = _bounded(
         1.0,
         [
             (_known(report.revenue_model), 3.0),
+            (contains_any(_val(report.revenue_model), ("$", "€", "£", " per ")), 1.0),
             (_known(report.gross_margin), 2.5),
             (_known(report.cac) and _known(report.ltv), 2.0),
             ("financials" in sections, 1.0),
@@ -167,7 +243,8 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
         [
             (margin is not None and margin >= 70, 3.0),
             (margin is not None and 40 <= margin < 70, 1.5),
-            (contains_any(_val(report.revenue_model), ("saas", "subscription", "licens", "platform")), 2.0),
+            (contains_any(_val(report.revenue_model), ("saas", "subscription", "licens", "platform",
+                                                       "per year", "per month", "annual")), 2.0),
             (_known(report.pipeline), 1.0),
             (_known(report.growth), 1.5),
             (_known(report.partnerships), 0.5),
@@ -180,7 +257,7 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
             (_known(report.differentiation), 3.0),
             (_known(report.competitors), 2.0),
             (_known(report.intellectual_property), 1.5),
-            ("competition" in sections, 1.5),
+            ("competition" in sections or _known(report.competitors), 1.5),
         ],
     )
 
@@ -192,14 +269,21 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
             ("proprietary" in ip_text or "trade secret" in ip_text, 1.5),
             (_known(report.retention), 1.0),
             (_known(report.partnerships), 0.5),
+            (_known(report.differentiation), 1.0),
         ],
     )
-    defensibility_rationale = (
-        f"IP position: {truncate(_val(report.intellectual_property), 90)}"
-        f"{_cite(report.intellectual_property)}."
-        if _known(report.intellectual_property)
-        else "No patents, trade secrets, or other defensibility evidence is stated."
-    )
+    if _known(report.intellectual_property):
+        defensibility_rationale = (
+            f"IP position: {truncate(_val(report.intellectual_property), 90)}"
+            f"{_cite(report.intellectual_property)}."
+        )
+    elif _known(report.differentiation):
+        defensibility_rationale = (
+            "No patents or trade secrets are disclosed; defensibility rests on the claimed "
+            f"edge{_cite(report.differentiation)}."
+        )
+    else:
+        defensibility_rationale = "No patents, trade secrets, or other defensibility evidence is stated."
 
     go_to_market = _bounded(
         1.0,
@@ -241,7 +325,7 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
             (_known(report.exit_strategy), 3.0),
             (_known(report.named_acquirers), 2.5),
             (_known(report.comparable_transactions), 2.5),
-            ("exit" in sections, 1.0),
+            ("exit" in sections or _known(report.exit_strategy), 1.0),
         ],
     )
 
@@ -278,37 +362,49 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
         traction=_score(traction, traction_rationale),
         business_model=_score(
             business_model,
-            f"Revenue model: {truncate(_val(report.revenue_model), 60)}; "
-            f"gross margin: {_val(report.gross_margin)}.",
+            (f"Revenue model: {truncate(_val(report.revenue_model), 80)}{_cite(report.revenue_model)}"
+             if _known(report.revenue_model) else "No revenue model or pricing is stated")
+            + (f"; gross margin {_bare(report.gross_margin, 'gross margins', 'gross margin')}."
+               if _known(report.gross_margin) else "; gross margin not stated."),
         ),
-        scalability=_score(
-            scalability,
-            f"Margin profile {_val(report.gross_margin)} and model "
-            f"{truncate(_val(report.revenue_model), 50)} determine operating leverage.",
-        ),
+        scalability=_score(scalability, _scalability_rationale(report, margin)),
         differentiation=_score(
             differentiation,
-            f"Stated differentiation: {truncate(_val(report.differentiation), 90)}.",
+            (f"Competitors named{_cite(report.competitors)}: "
+             f"{truncate(_val(report.competitors), 60)}"
+             if _known(report.competitors) else "No competitors named")
+            + (f"; claimed edge: {truncate(_bare(report.differentiation, 'our edge'), 70)}."
+               if _known(report.differentiation) else "; no differentiation stated."),
         ),
         defensibility=_score(defensibility, defensibility_rationale),
         go_to_market=_score(
             go_to_market,
-            f"Acquisition evidence: CAC {_val(report.cac)}, pipeline {_val(report.pipeline)}, "
-            f"partnerships {truncate(_val(report.partnerships), 40)}.",
+            "Acquisition evidence: " + _facts(
+                ("CAC", report.cac), ("pipeline", report.pipeline),
+                ("partnerships", report.partnerships), ("customers", report.customers),
+            ),
         ),
         financial_credibility=_score(
             financial_credibility,
-            f"Runway {_val(report.runway)}; use of proceeds "
+            _sentence(_facts(
+                ("runway from the round", report.runway), ("revenue", report.revenue),
+                ("gross margin", report.gross_margin),
+            )).rstrip(".") + "; use of proceeds "
             + ("disclosed." if _known(report.use_of_proceeds) else "not disclosed."),
         ),
         financing_terms=_score(
             financing_terms,
-            f"Raise {_val(report.raise_amount)} at {_val(report.valuation)} "
-            f"via {_val(report.security_type)}.",
+            _sentence(_facts(
+                ("raise", report.raise_amount), ("instrument", report.security_type),
+                ("valuation", report.valuation), ("amount committed", report.amount_committed),
+            )),
         ),
         exit_potential=_score(
             exit_potential,
-            f"Exit path: {truncate(_val(report.exit_strategy), 90)}.",
+            (f"Exit path{_cite(report.exit_strategy)}: {truncate(_val(report.exit_strategy), 90)}"
+             if _known(report.exit_strategy) else "No exit path is stated")
+            + (f"; comparable: {truncate(_val(report.comparable_transactions), 60)}."
+               if _known(report.comparable_transactions) else "."),
         ),
         mission_ethics=mission_ethics,
         pitch_deck_quality=_score(
@@ -319,13 +415,41 @@ def build_scores(report: InvestmentReport, deck: DeckDocument) -> ScoreCard:
     )
 
 
+def _facts(*pairs: tuple[str, EvidenceField]) -> str:
+    """'CAC $84k, pipeline $6.2M; partnerships and customers not stated.'
+
+    Builds a sentence from labelled fields without ever splicing the literal
+    "Not stated" into the middle of prose ("model Not stated").
+    """
+    stated = [f"{label} {truncate(_val(field), 50)}" for label, field in pairs if _known(field)]
+    missing = [label for label, field in pairs if not _known(field)]
+    parts: list[str] = []
+    if stated:
+        parts.append(", ".join(stated))
+    if missing:
+        joined = missing[0] if len(missing) == 1 else ", ".join(missing[:-1]) + " and " + missing[-1]
+        parts.append(f"{joined} not stated")
+    return "; ".join(parts) + "."
+
+
+def _scalability_rationale(report: InvestmentReport, margin: float | None) -> str:
+    bits: list[str] = []
+    if margin is not None:
+        bits.append(f"{margin:g}% gross margin{_cite(report.gross_margin)}")
+    if _known(report.revenue_model):
+        bits.append(f"the stated model ({truncate(_val(report.revenue_model), 70)})")
+    if _known(report.growth):
+        bits.append(f"growth of {_val(report.growth)}")
+    if not bits:
+        return "Neither gross margin nor a revenue model is stated, so operating leverage is unknown."
+    return "Operating leverage rests on " + ", ".join(bits) + "."
+
+
 def _percent(field: EvidenceField) -> float | None:
     if not _known(field):
         return None
-    try:
-        return float(str(field.value).replace("%", "").strip())
-    except ValueError:
-        return None
+    match = re.search(r"\d{1,3}(?:\.\d+)?", str(field.value))
+    return float(match.group(0)) if match else None
 
 
 def build_criteria(report: InvestmentReport) -> list[CriterionFit]:
@@ -353,7 +477,7 @@ def build_criteria(report: InvestmentReport) -> list[CriterionFit]:
                 (scores.differentiation.score + scores.defensibility.score) / 2,
                 _known(report.differentiation) or _known(report.intellectual_property),
             ),
-            scores.defensibility.rationale,
+            _moat_explanation(report, scores),
         ),
         (
             BAN_CRITERIA[2],
@@ -384,6 +508,26 @@ def build_criteria(report: InvestmentReport) -> list[CriterionFit]:
         CriterionFit(criterion=name, rating=rating, explanation=truncate(explanation, 180))
         for name, rating, explanation in pairs
     ]
+
+
+def _moat_explanation(report: InvestmentReport, scores: ScoreCard) -> str:
+    """Criterion 2 covers differentiation *and* defensibility; explain both."""
+    if not (_known(report.differentiation) or _known(report.competitors)):
+        return scores.defensibility.rationale
+    edge = (
+        f"claimed edge{_cite(report.differentiation)}" if _known(report.differentiation)
+        else "no stated edge"
+    )
+    rivals = (
+        f"competitors named{_cite(report.competitors)}" if _known(report.competitors)
+        else "no competitors named"
+    )
+    ip = (
+        f"IP: {truncate(_val(report.intellectual_property), 60)}"
+        if _known(report.intellectual_property)
+        else "no patents or trade secrets disclosed"
+    )
+    return _sentence(f"{rivals} with a {edge}; {ip}.")
 
 
 def build_maturity(report: InvestmentReport, deck: DeckDocument) -> MaturityAssessment:
@@ -456,7 +600,8 @@ def build_strengths(report: InvestmentReport) -> list[str]:
         candidates.append((9.0, text + "."))
     if _known(report.customers):
         candidates.append(
-            (8.0, f"{report.customers.value} customers are claimed{_cite(report.customers)}.")
+            (8.0, f"{_sentence(_customer_phrase(report.customers))} are stated as customers"
+                  f"{_cite(report.customers)}.")
         )
     if _known(report.intellectual_property):
         candidates.append(
@@ -464,8 +609,8 @@ def build_strengths(report: InvestmentReport) -> list[str]:
         )
     if _known(report.gross_margin):
         candidates.append(
-            (7.0, f"Gross margin of {report.gross_margin.value} supports operating leverage"
-                  f"{_cite(report.gross_margin)}.")
+            (7.0, f"Gross margin of {_bare(report.gross_margin, 'gross margins', 'gross margin')} "
+                  f"supports operating leverage{_cite(report.gross_margin)}.")
         )
     if _known(report.retention):
         candidates.append((6.8, f"{report.retention.value}{_cite(report.retention)}."))
@@ -503,8 +648,17 @@ def build_strengths(report: InvestmentReport) -> list[str]:
     return strengths
 
 
-def build_concerns(report: InvestmentReport) -> list[str]:
+def build_concerns(report: InvestmentReport, deck: DeckDocument | None = None) -> list[str]:
     """Up to five issues most likely to prevent an investment."""
+    has_competition = _known(report.competitors) or _has_section(deck, "competition")
+    has_exit = (
+        _known(report.exit_strategy) or _known(report.named_acquirers) or _has_section(deck, "exit")
+    )
+    tam_unsupported = (
+        _known(report.tam)
+        and report.tam.status is EvidenceStatus.UNVERIFIED_CLAIM
+        and tam_methodology(report, deck) is None
+    )
     checks: list[tuple[float, bool, str]] = [
         (9.5, not _known(report.revenue), "No revenue figure is stated anywhere in the deck."),
         (9.0, not _known(report.customers), "No paying-customer count is stated."),
@@ -521,21 +675,21 @@ def build_concerns(report: InvestmentReport) -> list[str]:
          "The founding team and its relevant experience are not described."),
         (6.8, _known(report.leadership_gaps),
          f"An open leadership gap is acknowledged{_cite(report.leadership_gaps)}."),
-        (6.5, not _known(report.exit_strategy), "No exit path or acquirer logic is presented."),
-        (6.2, not _known(report.competitors),
+        (6.5, not has_exit, "No exit path or acquirer logic is presented."),
+        (6.2, not has_competition,
          "Competition is not addressed, so relative positioning is unknown."),
         (6.0, _known(report.pipeline) and not _known(report.contracted_revenue),
          "Pipeline is presented without stating how much of it is contracted."),
         (5.8, not _known(report.use_of_proceeds), "Use of proceeds is not broken out."),
-        (5.5, _known(report.tam) and report.tam.status is EvidenceStatus.UNVERIFIED_CLAIM,
+        (5.5, tam_unsupported,
          "The TAM figure is asserted without a stated methodology or source."),
-        (5.4, not _known(report.named_acquirers),
+        (5.4, not _known(report.named_acquirers) and not has_exit,
          "No specific acquirers are named, so the exit case rests on a category argument."),
         (5.2, not _known(report.comparable_transactions),
          "No comparable transactions are cited to support exit value."),
         (5.0, not _known(report.retention),
          "Retention or repeat-purchase evidence is absent, so revenue durability is unknown."),
-        (4.8, not _known(report.sam),
+        (4.8, not _known(report.sam) and tam_methodology(report, deck) is None,
          "Only a top-down market figure is given; no bottoms-up serviceable market is shown."),
         (4.6, not _known(report.cac) or not _known(report.ltv),
          "Customer acquisition cost and lifetime value are not both disclosed."),
@@ -557,7 +711,12 @@ def build_deal_killers(report: InvestmentReport) -> list[str]:
         killers.append(
             "No evidence of customer demand: no revenue, customers, or pilots are stated."
         )
-    if not _known(report.intellectual_property) and report.scores.defensibility.score <= 2.0:
+    if (
+        not _known(report.intellectual_property)
+        and not _known(report.differentiation)
+        and not _known(report.competitors)
+        and report.scores.defensibility.score <= 2.0
+    ):
         killers.append(
             "No defensibility disclosed: nothing in the deck prevents a funded competitor "
             "from copying the offering."
@@ -575,7 +734,7 @@ def build_deal_killers(report: InvestmentReport) -> list[str]:
     return killers[:3]
 
 
-def build_questions(report: InvestmentReport) -> list[str]:
+def build_questions(report: InvestmentReport, deck: DeckDocument | None = None) -> list[str]:
     """Five company-specific unresolved questions, most decision-relevant first."""
     questions: list[tuple[float, str]] = []
 
@@ -589,14 +748,25 @@ def build_questions(report: InvestmentReport) -> list[str]:
             (9.4, f"How many customers produce the {report.revenue.value} of revenue, and how "
                   "concentrated is it?")
         )
+    if _known(report.revenue) and _known(report.customers):
+        questions.append(
+            (8.9, f"How is the {_val(report.revenue)} split across the "
+                  f"{_customer_phrase(report.customers)}, and what share comes from the "
+                  "largest accounts?")
+        )
     if not _known(report.revenue):
         questions.append((9.3, "Is there any revenue today, and from how many paying customers?"))
     if _known(report.customers) and not _known(report.retention):
         questions.append(
-            (8.8, f"What is retention and repeat purchase behaviour across the "
-                  f"{report.customers.value} customers?")
+            (8.8, f"What renewal and churn rates are seen across the "
+                  f"{_customer_phrase(report.customers)}?")
         )
-    if _known(report.raise_amount):
+    if _known(report.raise_amount) and _known(report.runway):
+        questions.append(
+            (8.0, f"What burn rate does the {_val(report.runway)} of runway from the "
+                  f"{report.raise_amount.value} assume, and what happens if the milestone slips?")
+        )
+    elif _known(report.raise_amount):
         questions.append(
             (8.6, f"What runway does the {report.raise_amount.value} provide, and which milestone "
                   "does it fund?")
@@ -609,27 +779,46 @@ def build_questions(report: InvestmentReport) -> list[str]:
         questions.append(
             (8.2, "Who owns the underlying IP, and is any of it licensed from a third party?")
         )
+    elif _known(report.competitors):
+        rival = truncate(_val(report.competitors).split(";")[0], 40)
+        questions.append(
+            (8.3, f"What stops {rival} or another competitor from matching the offering, given "
+                  "no patents are disclosed?")
+        )
     else:
         questions.append(
             (8.3, "What prevents a well-funded competitor from replicating the product?")
         )
     if _known(report.gross_margin):
         questions.append(
-            (7.6, f"What is included in the {report.gross_margin.value} gross margin, and how "
-                  "does it change at scale?")
+            (7.6, f"What costs sit inside the "
+                  f"{_bare(report.gross_margin, 'gross margins', 'gross margin')} gross margin, "
+                  "and how does it change at scale?")
         )
     else:
         questions.append((7.8, "What are gross margins today and what drives them?"))
-    if _known(report.pilots) or _known(report.letters_of_intent):
+    # Only ask about the pre-revenue signals the deck actually reports.
+    signals = [
+        f"the {_val(report.pilots)}" if _known(report.pilots) else "",
+        f"the {_val(report.letters_of_intent)}" if _known(report.letters_of_intent) else "",
+    ]
+    signals = [s for s in signals if s]
+    if signals:
         questions.append(
-            (7.5, "What conversion has been observed from pilots and LOIs into paid contracts?")
+            (7.5, f"What conversion has been observed from {' and '.join(signals)} into paid "
+                  "contracts?")
         )
     if _known(report.leadership_gaps):
         questions.append(
             (7.4, "How will the open leadership role be filled, and by when?")
         )
-    if not _known(report.exit_strategy):
+    if not _known(report.exit_strategy) and not _known(report.named_acquirers):
         questions.append((7.0, "Which acquirers would buy this company, and on what evidence?"))
+    elif _known(report.named_acquirers) and not _known(report.comparable_transactions):
+        questions.append(
+            (6.9, "Have any of the named acquirers bought companies like this, and at what "
+                  "multiples?")
+        )
 
     questions.sort(key=lambda pair: pair[0], reverse=True)
     seen: set[str] = set()
@@ -641,9 +830,13 @@ def build_questions(report: InvestmentReport) -> list[str]:
     return ordered[:5]
 
 
-def build_risks(report: InvestmentReport) -> list[Risk]:
+def build_risks(report: InvestmentReport, deck: DeckDocument | None = None) -> list[Risk]:
     """The five risks most likely to result in capital loss."""
     catalogue: list[tuple[float, Risk]] = []
+    has_competition = _known(report.competitors) or _has_section(deck, "competition")
+    has_exit = (
+        _known(report.exit_strategy) or _known(report.named_acquirers) or _has_section(deck, "exit")
+    )
 
     if not _known(report.revenue):
         catalogue.append((9.5, Risk(
@@ -654,19 +847,42 @@ def build_risks(report: InvestmentReport) -> list[Risk]:
             mitigation="Not stated",
         )))
     if not _known(report.intellectual_property):
-        catalogue.append((9.0, Risk(
+        edge = _known(report.differentiation) or has_competition
+        catalogue.append((7.8 if edge else 9.0, Risk(
             risk="IP risk: no disclosed patents, filings, or trade secret position",
-            severity=Severity.HIGH,
+            severity=Severity.MEDIUM if edge else Severity.HIGH,
             probability=Probability.MEDIUM,
-            evidence="The deck contains no IP or defensibility slide.",
-            mitigation="Not stated",
+            evidence=(
+                "The deck discloses no patents or trade secrets; defensibility rests on the "
+                f"claimed edge{_cite(report.differentiation)}."
+                if edge else "The deck contains no IP or defensibility slide."
+            ),
+            mitigation=(
+                truncate(_val(report.differentiation), 120)
+                if _known(report.differentiation) else "Not stated"
+            ),
         )))
     if not _known(report.runway):
         catalogue.append((8.5, Risk(
             risk="Financing risk: runway from this round is not disclosed",
             severity=Severity.HIGH,
             probability=Probability.MEDIUM,
-            evidence="No runway or burn figure is stated alongside the raise.",
+            evidence=(
+                f"Only pre-round runway is stated ({_val(report.current_runway)}"
+                f"{_cite(report.current_runway)}); the deck does not say how long the round lasts."
+                if _known(report.current_runway)
+                else "No runway or burn figure is stated alongside the raise."
+            ),
+            mitigation="Not stated",
+        )))
+    elif _known(report.current_runway):
+        catalogue.append((7.6, Risk(
+            risk="Timing risk: the round must close before existing cash runs out",
+            severity=Severity.MEDIUM,
+            probability=Probability.MEDIUM,
+            evidence=f"Pre-round runway is {_val(report.current_runway)}"
+                     f"{_cite(report.current_runway)}; the round is stated to provide "
+                     f"{_val(report.runway)}{_cite(report.runway)}.",
             mitigation="Not stated",
         )))
     if _known(report.leadership_gaps):
@@ -685,7 +901,7 @@ def build_risks(report: InvestmentReport) -> list[Risk]:
             evidence=truncate(report.pipeline.evidence or str(report.pipeline.value), 160),
             mitigation="Not stated",
         )))
-    if not _known(report.competitors):
+    if not has_competition:
         catalogue.append((7.5, Risk(
             risk="Competitive risk: the deck does not identify competitors or alternatives",
             severity=Severity.MEDIUM,
@@ -693,7 +909,7 @@ def build_risks(report: InvestmentReport) -> list[Risk]:
             evidence="No competitive landscape is presented.",
             mitigation="Not stated",
         )))
-    if not _known(report.exit_strategy):
+    if not has_exit:
         catalogue.append((7.2, Risk(
             risk="Exit risk: no acquirer logic or liquidity path is presented",
             severity=Severity.MEDIUM,
@@ -718,7 +934,7 @@ def build_risks(report: InvestmentReport) -> list[Risk]:
             mitigation="Not stated",
         )))
 
-    if not _known(report.comparable_transactions) and not _known(report.named_acquirers):
+    if not _known(report.comparable_transactions) and not has_exit:
         catalogue.append((6.5, Risk(
             risk="Exit valuation risk: no comparable transactions support the return case",
             severity=Severity.MEDIUM,
@@ -726,25 +942,49 @@ def build_risks(report: InvestmentReport) -> list[Risk]:
             evidence="The deck cites no comparable exits or named acquirers.",
             mitigation="Not stated",
         )))
-    if _known(report.customers):
-        catalogue.append((6.0, Risk(
-            risk="Customer concentration risk: revenue is spread across few named accounts",
+    count = _customer_count(report.customers)
+    if count is not None and count <= 10:
+        catalogue.append((6.6, Risk(
+            risk=f"Customer concentration risk: revenue depends on "
+                 f"{_customer_phrase(report.customers)}",
             severity=Severity.MEDIUM,
-            probability=Probability.UNKNOWN,
-            evidence=f"The deck states {report.customers.value} customers without disclosing "
-                     "revenue concentration.",
+            probability=Probability.MEDIUM,
+            evidence=f"The deck states {_customer_phrase(report.customers)}"
+                     f"{_cite(report.customers)}; losing one account would move revenue materially.",
             mitigation="Not stated",
+        )))
+    elif _known(report.customers):
+        catalogue.append((5.2, Risk(
+            risk="Revenue mix risk: concentration across customers is not disclosed",
+            severity=Severity.LOW,
+            probability=Probability.UNKNOWN,
+            evidence=f"The deck states {_customer_phrase(report.customers)}"
+                     f"{_cite(report.customers)} but not how revenue is distributed among them.",
+            mitigation="Not stated",
+        )))
+    if _known(report.competitors):
+        catalogue.append((6.2, Risk(
+            risk="Competitive risk: named competitors could move into the same segment",
+            severity=Severity.MEDIUM,
+            probability=Probability.MEDIUM,
+            evidence=f"The deck names {truncate(_val(report.competitors), 100)}"
+                     f"{_cite(report.competitors)}.",
+            mitigation=(
+                truncate(_val(report.differentiation), 120)
+                if _known(report.differentiation) else "Not stated"
+            ),
         )))
 
     # Baseline risks that apply to any early-stage angel investment, so five
     # entries can always be produced without inventing company-specific facts.
-    catalogue.append((5.5, Risk(
-        risk="Competitive response risk: incumbents may replicate the offering",
-        severity=Severity.MEDIUM,
-        probability=Probability.MEDIUM,
-        evidence="The deck does not quantify switching costs or lock-in.",
-        mitigation="Not stated",
-    )))
+    if not _known(report.competitors):
+        catalogue.append((5.5, Risk(
+            risk="Competitive response risk: incumbents may replicate the offering",
+            severity=Severity.MEDIUM,
+            probability=Probability.MEDIUM,
+            evidence="The deck does not quantify switching costs or lock-in.",
+            mitigation="Not stated",
+        )))
     catalogue.append((5.0, Risk(
         risk="Execution risk: milestones depend on hiring and delivery not yet demonstrated",
         severity=Severity.MEDIUM,
@@ -756,7 +996,12 @@ def build_risks(report: InvestmentReport) -> list[Risk]:
         risk="Follow-on financing risk: additional capital will likely be required",
         severity=Severity.MEDIUM,
         probability=Probability.MEDIUM,
-        evidence="No statement in the deck indicates this round reaches profitability.",
+        evidence=(
+            f"The round is stated to provide {_val(report.runway)}{_cite(report.runway)}; the deck "
+            "does not show it reaching profitability."
+            if _known(report.runway)
+            else "No statement in the deck indicates this round reaches profitability."
+        ),
         mitigation="Not stated",
     )))
 
@@ -791,17 +1036,30 @@ def build_milestone(report: InvestmentReport, deck: DeckDocument) -> tuple[str, 
             RoundSufficiency.UNCLEAR,
             "The deck does not state the milestone this round is meant to reach.",
         )
-    if not _known(report.runway) or not _known(report.raise_amount):
+    current = (
+        f" Runway before the round is {_val(report.current_runway)}"
+        f"{_cite(report.current_runway)}."
+        if _known(report.current_runway) else ""
+    )
+    if not _known(report.raise_amount):
         return (
             milestone,
             RoundSufficiency.UNCLEAR,
-            "Runway and round size are not both stated, so milestone coverage cannot be verified.",
+            "The round size is not stated, so milestone coverage cannot be verified." + current,
+        )
+    if not _known(report.runway):
+        return (
+            milestone,
+            RoundSufficiency.UNCLEAR,
+            f"The deck does not say how long the {report.raise_amount.value} round lasts, so "
+            "milestone coverage cannot be verified." + current,
         )
     return (
         milestone,
         RoundSufficiency.UNCLEAR,
-        f"{report.raise_amount.value} is stated to provide {report.runway.value}, but the deck "
-        "does not reconcile that runway against the milestone.",
+        f"The deck states the {report.raise_amount.value} round provides {_val(report.runway)} of "
+        f"runway{_cite(report.runway)}, but does not show the burn plan that reaches the milestone "
+        "within that time." + current,
     )
 
 
@@ -826,20 +1084,24 @@ def build_thesis(report: InvestmentReport) -> str:
     if _known(report.revenue):
         traction = f"The deck evidences {short(report.revenue, 32)} of revenue"
         if _known(report.customers):
-            traction += f" across {short(report.customers, 30)} customers"
+            traction += f" across {_customer_phrase(_short_field(report.customers, short))}"
         if _known(report.growth):
             traction += f", growing {short(report.growth, 30)}"
         traction += "."
     elif _known(report.customers):
-        traction = f"The deck evidences {short(report.customers, 30)} customers but no revenue."
+        traction = (
+            f"The deck evidences {_customer_phrase(_short_field(report.customers, short))} "
+            "but no revenue."
+        )
     else:
         traction = "The deck evidences no revenue and no paying-customer count."
 
-    moat = (
-        f"Defensibility rests on {short(report.intellectual_property, 70)}."
-        if _known(report.intellectual_property)
-        else "No defensibility position is disclosed."
-    )
+    if _known(report.intellectual_property):
+        moat = f"Defensibility rests on {short(report.intellectual_property, 70)}."
+    elif _known(report.differentiation) or _known(report.competitors):
+        moat = "No patents are disclosed; the edge over named competitors is a claimed one."
+    else:
+        moat = "No defensibility position is disclosed."
     gap_names = [
         label
         for label, known in (
@@ -857,12 +1119,18 @@ def build_thesis(report: InvestmentReport) -> str:
     )
     market = (
         f"The deck sizes the opportunity at {short(report.tam, 20)}"
-        + (f" with a {short(report.sam, 20)} serviceable slice" if _known(report.sam) else "")
+        + (f" with a {short(report.sam, 20)} serviceable slice"
+           if _known(report.sam) and re.search(r"[$€£]", str(report.sam.value)) else "")
         + "."
         if _known(report.tam)
         else "The deck states no addressable market figure."
     )
     return _fit_word_range(" ".join([opening, traction, moat, market, gaps]))
+
+
+def _short_field(field: EvidenceField, short: Callable[[EvidenceField, int], str]) -> EvidenceField:
+    """A copy of ``field`` whose value is cut to its headline clause."""
+    return field.model_copy(update={"value": short(field, 30)})
 
 
 THESIS_MIN_WORDS = 50
@@ -898,10 +1166,10 @@ def analyse(report: InvestmentReport, deck: DeckDocument) -> InvestmentReport:
     report.ban_criteria = build_criteria(report)
     report.maturity = build_maturity(report, deck)
     report.strengths = build_strengths(report)
-    report.concerns = build_concerns(report)
+    report.concerns = build_concerns(report, deck)
     report.deal_killers = build_deal_killers(report)
-    report.investor_questions = build_questions(report)
-    report.risks = build_risks(report)
+    report.investor_questions = build_questions(report, deck)
+    report.risks = build_risks(report, deck)
     milestone, sufficiency, rationale = build_milestone(report, deck)
     report.next_milestone = milestone
     report.round_sufficiency = sufficiency

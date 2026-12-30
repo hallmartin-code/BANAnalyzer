@@ -1,7 +1,9 @@
 # BAN Pitch Deck Analyzer
 
-Turn an investor pitch deck (`.pdf`, `.ppt`, `.pptx`) into a **one-page PDF investment
-screening report** written for the Baylor Angel Network (BAN) screening process.
+Upload a pitch deck (`.pdf` or `.pptx`) and get back a **score out of 100**, a **BAN fit
+verdict** (advance, advance with conditions, revisit, or decline), the five main risks,
+five investor questions and a **one-page PDF** screening report (also as Word and JSON),
+written for the Baylor Angel Network (BAN) screening process.
 
 The report is decision intelligence, not a deck summary: scores, strengths, concerns,
 deal killers, the five risks most likely to lose capital, the five questions that would
@@ -151,8 +153,22 @@ Copy `.env.example` to `.env` and fill in what you need:
 ANTHROPIC_API_KEY=sk-ant-...
 # or
 OPENAI_API_KEY=sk-...
-BAN_ANTHROPIC_MODEL=claude-opus-5
+BAN_ANTHROPIC_MODEL=claude-opus-5-5
 ```
+
+Claude settings worth knowing:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BAN_LLM_MAX_TOKENS` | `64000` | Output cap. Opus 5.5 thinks before answering and the thinking counts against this cap, so a low value cuts the JSON short |
+| `BAN_LLM_EFFORT` | `high` | Reasoning effort (`low` / `medium` / `high` / `xhigh` / `max`) |
+| `BAN_LLM_REFUSAL_FALLBACK` | `1` | Server-side fallback model if Claude declines a request; `0` turns it off |
+| `BAN_LLM_TIMEOUT` | `600` | Seconds allowed for one streamed analysis |
+
+If Claude's answer is cut off, refused, or leaves out required sections even after one
+targeted retry, the run **fails visibly**. The page shows a red error and the
+report is labelled rule-based. Nothing is filled in silently. The model that produced the
+analysis is shown in the sidebar, on the page, and in the PDF footer.
 
 `.env` is git-ignored. Keys are read from the environment only — they are never written
 to source, never printed, and never logged.
@@ -173,7 +189,8 @@ streamlit run app.py
 ```
 
 Then: drop in a deck → **Analyze pitch deck** → review the tabs → **Generate one-page
-PDF** → **Download PDF**.
+PDF** → **Download PDF**. The same report is also offered as **Word (editable)**
+(`.docx`) and **JSON** (the full structured report, for other tools).
 
 The sidebar lets you override company name, industry, round size, security type,
 pre-money valuation, amount already raised, and investor network (default: Baylor Angel
@@ -209,7 +226,7 @@ Delivery runs through [Resend](https://resend.com).
 | `BAN_EMAIL_ATTACH_PDF` | `1` | `0` sends the summary without the attachment |
 | `BAN_EMAIL_SUBJECT_PREFIX` | `BAN Screening` | Subject line prefix |
 
-Subject line: `BAN Screening — {Company} — {BAN FIT} ({score}/100)`.
+Subject line: `BAN Screening — {Company} — {VERDICT} ({score}/100)`.
 
 The email body carries the whole screening — thesis, the eight snapshot scores, key deal
 metrics, strengths, concerns, deal killers, the five risks with severity/probability, the
@@ -237,8 +254,14 @@ the sidebar showing notifications as unconfigured.
 
 ## Deploying to Railway
 
-The app is deployed as a Railway service and is live at
-**https://bananalyzer-production.up.railway.app**.
+The app is live at **https://bananalyzer-production-e50a.up.railway.app** (Railway
+project `vivacious-comfort`, service `BANAnalyzer`), which builds from the GitHub `main`
+branch: push to `main` to deploy.
+
+A second copy, **https://bananalyzer-production.up.railway.app** (Railway project
+`BANAnalyzer`), was deployed separately with `railway up` and is not the published
+address. Retire it so reviewers see only one version (Railway → project `BANAnalyzer` →
+service → Settings → Delete service).
 
 ### Files that drive the deploy
 
@@ -280,7 +303,7 @@ railway variables --service BANAnalyzer   # inspect configuration
 | `RESEND_API_KEY` | your key | Enables the report email to `BAN_EMAIL_TO` |
 | `BAN_EMAIL_TO` | `Info@tencapital.group` | Where completed reports are sent |
 | `BAN_EMAIL_FROM` | `BAN Analyzer <reports@tencapital.group>` | Verified Resend sender |
-| `BAN_ANTHROPIC_MODEL` | `claude-opus-5` | Analysis model |
+| `BAN_ANTHROPIC_MODEL` | `claude-opus-5-5` | Analysis model |
 | `BAN_CONSOLE_LOG_LEVEL` | `INFO` | Console is the platform log stream on a host |
 | `BAN_MAX_UPLOAD_MB` | `40` | Matches `.streamlit/config.toml` |
 | `BAN_PERSIST_UPLOADS` | `0` | Uploaded decks live only in a temp dir, deleted after processing |
@@ -307,7 +330,7 @@ With the variable unset the app is open to anyone who has the URL.
   for visual review rather than rasterised. PDF decks rasterise natively via PyMuPDF and
   are unaffected.
 - **Long analyses.** A Claude analysis of a large deck can take one to two minutes;
-  `BAN_LLM_TIMEOUT` (default 180s) bounds it.
+  `BAN_LLM_TIMEOUT` (default 600s) bounds it.
 
 ---
 
@@ -317,7 +340,7 @@ With the variable unset the app is open to anyone who has the URL.
 |---|---|---|
 | `.pdf` | PyMuPDF | Page text, detected tables, per-page rasterisation |
 | `.pptx` | python-pptx | Titles, text frames, grouped shapes, tables, chart labels, speaker notes |
-| `.ppt` | — | Legacy binary format: save as `.pptx` first (the app says so explicitly) |
+| `.ppt` | — | Not accepted by the upload box. Legacy binary format: save as `.pptx` or export to PDF first |
 
 Slides with almost no machine-readable text are flagged for visual review. If a
 vision-capable model is configured they are rasterised and transcribed, and anything
@@ -354,7 +377,7 @@ Implementation notes:
 
 Two deviations from the original mockup, both deliberate:
 
-1. **`.docx` is not offered.** The app extracts `.pdf`, `.ppt` and `.pptx`; advertising a
+1. **`.docx` is not offered.** The app extracts `.pdf` and `.pptx`; advertising a
    format that would be rejected is worse than a shorter list.
 2. **The size cap reads 40 MB, not 25 MB**, because that is the configured
    `BAN_MAX_UPLOAD_MB`. Change the variable and the copy follows.
@@ -439,9 +462,35 @@ demand, no defensibility, or a round that does not fund the next milestone each 
 the verdict; three or more cap it near the bottom. Overrides are printed on the report so
 the reader can see exactly why the verdict differs from the score.
 
-Outputs: BAN fit (`STRONG / MODERATE / WEAK FIT`, `LIKELY PASS`) and a screening
-recommendation (`ADVANCE TO SCREENING`, `ADVANCE WITH CONDITIONS`, `REVISIT AFTER
-MILESTONES`, `PASS`).
+Outputs: **one verdict**: `ADVANCE TO SCREENING`, `ADVANCE WITH CONDITIONS`,
+`REVISIT AFTER MILESTONES`, or `DECLINE (PASS)`. *Pass* is used in the investor sense:
+the network declines the deal. A plain-language meaning is printed next to the
+verdict. The score band (`STRONG / MODERATE / WEAK FIT`, `LIKELY PASS`) appears beside it
+as context only. When findings push the verdict below its score band, the report says
+"Verdict lowered below the … score band by:" and lists the reasons.
+
+| Score | Band | Verdict from the score alone |
+|---|---|---|
+| 72–100 | STRONG FIT | ADVANCE TO SCREENING |
+| 58–71 | MODERATE FIT | ADVANCE WITH CONDITIONS |
+| 42–57 | WEAK FIT | REVISIT AFTER MILESTONES |
+| 0–41 | LIKELY PASS | DECLINE (PASS) |
+
+The results page shows this table under **How this verdict was reached**, with the band
+for this score marked. It also shows the verdict the score alone would give and the
+findings that changed it.
+
+### Checked in code, not left to the model
+
+- **Runway.** When the deck gives a round size and a monthly burn, the app divides one
+  by the other ($3.0M / $95K = 31.6 months). It shows that figure next to the runway the
+  deck states, and flags a gap of more than 15%. Month counts the model wrote are dropped.
+- **Lead investor.** The deck's own wording ("Lead investor being finalized") replaces
+  any "no lead" claim. A deal killer that rested on such a claim is moved to the concerns,
+  so it no longer caps the verdict.
+- **Growth.** Growth figures are taken only from lines about the company's own
+  revenue, customers or usage. Price or cost trends ("fertilizer prices up 40% since 2021")
+  are ignored.
 
 ### Traction is never merged
 
@@ -507,7 +556,7 @@ Coverage:
 
 | File | Covers |
 |---|---|
-| `tests/test_extractors.py` | PDF and PPTX extraction, blank decks, image-only decks, corrupt files, password-protected PDFs, legacy `.ppt`, temp-file cleanup, cross-format agreement |
+| `tests/test_extractors.py` | PDF and PPTX extraction, blank decks, image-only decks, corrupt files, password-protected PDFs, legacy `.ppt` rejection, temp-file cleanup, cross-format agreement |
 | `tests/test_analysis.py` | Anchor extraction, traction separation, SAFE / pre-revenue / missing-valuation cases, evidence validation (fabricated figures, bad citations, relocated quotes), LLM payload mapping, JSON recovery, fallback behaviour, user overrides |
 | `tests/test_scoring.py` | Weight validation, score bounds, weighting vs. averaging, missing-data behaviour, every override path |
 | `tests/test_pdf_generator.py` | Single page, page size, in-bounds text, required sections, empty reports, long names, long risks, unicode, the fit loop, HTML renderer |

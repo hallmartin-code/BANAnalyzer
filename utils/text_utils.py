@@ -98,6 +98,32 @@ def find_percentages(text: str) -> list[str]:
     return [m.group(0).strip() for m in PERCENT_RE.finditer(text or "")]
 
 
+#: Characters Streamlit markdown would treat as formatting: ``$`` opens LaTeX,
+#: backticks open code, ``*``/``_``/``~`` emphasis, brackets links and colour tags.
+_MD_SPECIAL = re.compile(r"([\\`*_~\[\]$])")
+_MD_LINE_START = re.compile(r"^(\s*)([#>+|])", re.M)
+
+
+def md_escape(text: str, html: bool = False) -> str:
+    """Make report text safe to pass to Streamlit markdown.
+
+    Streamlit renders text between two ``$`` signs as LaTeX, so a passage with
+    two dollar amounts ("$4.25 per acre ... $640K ARR") lost both signs and the
+    words between them were drawn as maths, which also overflowed its column.
+    Every markdown control character is escaped, so model text always renders
+    as the plain words it is. Text already escaped (``\\$``) is not doubled.
+    Inside raw HTML the HTML characters are escaped and ``$`` becomes an entity.
+    """
+    text = str(text or "")
+    if html:
+        import html as _html
+
+        return _html.escape(text.replace("\\$", "$")).replace("$", "&#36;")
+    text = text.replace("\\$", "$")  # undo any escaping the model did itself
+    text = _MD_SPECIAL.sub(r"\\\1", text)
+    return _MD_LINE_START.sub(r"\1\\\2", text)
+
+
 def contains_any(text: str, needles: Iterable[str]) -> bool:
     lowered = (text or "").lower()
     return any(n.lower() in lowered for n in needles)

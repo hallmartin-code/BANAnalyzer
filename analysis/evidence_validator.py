@@ -54,6 +54,8 @@ NUMERIC_CRITICAL_FIELDS: frozenset[str] = frozenset(
         "amount_committed",
         "capital_raised",
         "runway",
+        "current_runway",
+        "monthly_burn",
     }
 )
 

@@ -90,8 +90,8 @@ def _header(canvas: Canvas | None, report: InvestmentReport, cfg: L.LayoutConfig
         canvas.setFillColor(L.INK)
         canvas.drawString(x, y - cfg.font_header, name)
 
-    # Right-hand readiness block.
-    fit_label = _slot(cfg, report.ban_fit.value, "[BAN FIT]")
+    # Right-hand readiness block: the score and the one verdict.
+    fit_label = _slot(cfg, report.recommendation.value, "[VERDICT]")
     readiness = _slot(cfg, f"{report.overall_score:.0f}/100", "[XX]/100")
     if canvas is not None:
         canvas.setFont(L.FONT_BOLD, cfg.font_header * 0.86)
@@ -227,7 +227,7 @@ def _metrics(
         ("Capital raised", report.capital_raised.display),
         ("Current raise", report.raise_amount.display),
         ("Valuation", report.valuation.display),
-        ("Runway", report.runway.display),
+        ("Runway (round)", report.runway.display),
     ]
     used = L.draw_section_header(canvas, "Key Deal Metrics", x, y, width, cfg)
     for label, value in rows:
@@ -359,30 +359,47 @@ def _recommendation(
 ) -> float:
     used = L.draw_section_header(canvas, "Final Recommendation", x, y, width, cfg)
 
-    fit_label = _slot(cfg, report.ban_fit.value, "[BAN FIT]")
-    rec_label = _slot(cfg, report.recommendation.value, "[SCREENING RECOMMENDATION]")
-    fit_w, badge_height = L.draw_badge(None, fit_label, 0, 0, cfg, L.fit_color(fit_label))
-    rec_w, _ = L.draw_badge(None, rec_label, 0, 0, cfg, L.fit_color(rec_label))
+    rec_label = _slot(cfg, report.recommendation.value, "[VERDICT]")
+    _, badge_height = L.draw_badge(None, rec_label, 0, 0, cfg, L.fit_color(rec_label))
     if canvas is not None:
-        L.draw_badge(canvas, fit_label, x, y - used, cfg, L.fit_color(fit_label))
-        L.draw_badge(canvas, rec_label, x + fit_w + 5.0, y - used, cfg, L.fit_color(rec_label))
+        L.draw_badge(canvas, rec_label, x, y - used, cfg, L.fit_color(rec_label))
         readiness = _slot(cfg, f"{report.investor_readiness:.1f}/10", "[X.X]/10")
         canvas.setFont(L.FONT_BOLD, cfg.font_body)
         canvas.setFillColor(L.score_color(report.investor_readiness))
         canvas.drawRightString(x + width, y - used - badge_height + 2.2, readiness)
     used += badge_height + 3.0
 
+    band = _slot(cfg, report.score_band.value, "[SCORE BAND]")
+    if not cfg.template_mode:
+        from models.investment_report import band_range
+
+        band = f"{band} ({band_range(report.score_band)})"
+        if report.recommendation is not report.band_verdict:
+            band += f"; without the findings below it would be {report.band_verdict.value}"
+    meaning = report.recommendation.meaning if not cfg.template_mode else "[What the verdict means]"
+    used += L.draw_paragraph(
+        canvas,
+        f"{meaning} Score band: {band}.",
+        x,
+        y - used,
+        width,
+        cfg,
+        size=cfg.font_small,
+        color=L.INK_SOFT,
+        max_lines=2 if cfg.condense < 2 else 1,
+    )
     if report.score_overridden and report.override_reasons:
+        reasons = "; ".join(r.rstrip(".") for r in report.override_reasons)
         used += L.draw_paragraph(
             canvas,
-            "Score override: " + report.override_reasons[0],
+            f"{report.override_heading}: {reasons}.",
             x,
             y - used,
             width,
             cfg,
             size=cfg.font_small,
             color=L.CONCERN,
-            max_lines=2 if cfg.condense < 2 else 1,
+            max_lines=3 if cfg.condense < 2 else 2,
         )
     return used + cfg.section_gap
 
@@ -393,7 +410,7 @@ def _footer(canvas: Canvas | None, report: InvestmentReport, cfg: L.LayoutConfig
     slide_count = _slot(cfg, str(report.slide_count), "[N]")
     parts = [
         f"Source: {report.source_filename or 'n/a'} ({slide_count} slides)",
-        f"Analysis: {report.analysis_provider}",
+        f"Analysis: {report.analysis_engine_label}",
         report.generated_at or "",
         f"{report.investor_network} screening",
     ]

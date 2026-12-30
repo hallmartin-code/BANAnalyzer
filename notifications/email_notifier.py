@@ -124,7 +124,7 @@ def _explain_http_error(status: int, detail: str) -> str:
 
 def build_subject(report: InvestmentReport, prefix: str = EMAIL_SUBJECT_PREFIX) -> str:
     return (
-        f"{prefix} — {report.company_name} — {report.ban_fit.value} "
+        f"{prefix} — {report.company_name} — {report.recommendation.value} "
         f"({report.overall_score:.0f}/100)"
     )
 
@@ -154,7 +154,7 @@ def render_email_html(outcome: AnalysisOutcome) -> str:
             ("Capital raised", report.capital_raised.display),
             ("Current raise", report.raise_amount.display),
             ("Valuation", report.valuation.display),
-            ("Runway", report.runway.display),
+            ("Runway (round)", report.runway.display),
         ],
         color_for=_score_color,
     )
@@ -174,8 +174,10 @@ def render_email_text(outcome: AnalysisOutcome) -> str:
     """Plain-text alternative, for clients that do not render HTML."""
     r = outcome.report
     lines = [
-        f"{r.company_name} — {r.ban_fit.value} — {r.recommendation.value}",
+        f"{r.company_name} — VERDICT: {r.recommendation.value}",
+        r.recommendation.meaning,
         f"Investor readiness: {r.overall_score:.0f}/100 ({r.investor_readiness:.1f}/10)",
+        r.verdict_explanation,
         "",
         "INVESTMENT THESIS",
         r.investment_thesis,
@@ -202,7 +204,7 @@ def render_email_text(outcome: AnalysisOutcome) -> str:
         f"{r.round_sufficiency_rationale}",
         "",
         f"Source: {r.source_filename or 'n/a'} ({r.slide_count} slides) | "
-        f"Analysis: {r.analysis_provider} | {r.generated_at or ''}",
+        f"Analysis: {r.analysis_engine_label} | {r.generated_at or ''}",
         outcome.validation.summary(),
         '"Not stated" means the fact is absent from the deck; nothing was inferred.',
     ]

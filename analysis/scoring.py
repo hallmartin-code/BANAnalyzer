@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from typing import Final
 
 from models.investment_report import (
+    BAND_VERDICT,
+    SCORE_BANDS,
     BanFit,
     InvestmentReport,
     Recommendation,
@@ -65,9 +67,10 @@ BAN_CRITERIA: Final[tuple[str, ...]] = (
 )
 
 # Verdict thresholds on the 0-100 weighted score.
-STRONG_THRESHOLD: Final[float] = 72.0
-MODERATE_THRESHOLD: Final[float] = 58.0
-WEAK_THRESHOLD: Final[float] = 42.0
+# Band thresholds live with the model so the report can explain them.
+STRONG_THRESHOLD: Final[float] = SCORE_BANDS[0][0]
+MODERATE_THRESHOLD: Final[float] = SCORE_BANDS[1][0]
+WEAK_THRESHOLD: Final[float] = SCORE_BANDS[2][0]
 
 
 class WeightConfigurationError(ValueError):
@@ -128,12 +131,7 @@ def _fit_from_score(score: float) -> BanFit:
 
 
 def _recommendation_from_fit(fit: BanFit) -> Recommendation:
-    return {
-        BanFit.STRONG: Recommendation.ADVANCE,
-        BanFit.MODERATE: Recommendation.ADVANCE_CONDITIONS,
-        BanFit.WEAK: Recommendation.REVISIT,
-        BanFit.LIKELY_PASS: Recommendation.PASS,
-    }[fit]
+    return BAND_VERDICT[fit]
 
 
 def _demote(fit: BanFit, steps: int = 1) -> BanFit:
@@ -160,8 +158,19 @@ def critical_overrides(report: InvestmentReport) -> list[str]:
     scores = report.scores
     if scores.traction.score <= 2.0 and not report.customers.is_known and not report.revenue.is_known:
         reasons.append("No evidence of paying customers or revenue in the deck.")
-    if scores.defensibility.score <= 2.0 and not report.intellectual_property.is_known:
-        reasons.append("No identifiable defensibility or IP position disclosed.")
+    # Missing patents alone is common (and often fine) for software and services
+    # businesses. It caps the verdict only when the deck also offers no
+    # differentiation or competitive positioning at all.
+    if (
+        scores.defensibility.score <= 2.0
+        and not report.intellectual_property.is_known
+        and not report.differentiation.is_known
+        and not report.competitors.is_known
+    ):
+        reasons.append(
+            "No defensibility disclosed: no IP, differentiation, or competitive "
+            "positioning in the deck."
+        )
     if scores.team.score <= 2.0:
         reasons.append("Team evidence is insufficient to underwrite execution risk.")
     if report.round_sufficiency.value == "NO":
@@ -231,11 +240,14 @@ def apply_scoring(report: InvestmentReport, weights: dict[str, float] | None = N
     This always runs -- including for LLM-produced analyses -- so the published
     numbers are computed by our engine rather than asserted by the model.
     """
-    overall = weighted_score(report.scores, weights)
+    # The band is decided on the whole number the reader sees: 71.5 is shown as
+    # "72/100", so it must fall in the 72-100 band, not 58-71.
+    overall = float(int(weighted_score(report.scores, weights) + 0.5))
     report.overall_score = overall
     report.investor_readiness = readiness_out_of_ten(overall)
 
     verdict = decide_verdict(report, overall)
+    report.score_band = _fit_from_score(overall)
     report.ban_fit = verdict.ban_fit
     report.recommendation = verdict.recommendation
     report.score_overridden = verdict.overridden

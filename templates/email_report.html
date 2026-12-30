@@ -14,10 +14,10 @@
     <div style="font-size:24px;font-weight:bold;padding-top:4px;">{{ r.company_name }}</div>
     {% if r.tagline %}<div style="font-size:13px;color:#454C5A;font-style:italic;padding-top:2px;">{{ r.tagline }}</div>{% endif %}
     <div style="padding-top:12px;">
-      <span style="display:inline-block;background:{{ color_for(r.investor_readiness) }};color:#FFFFFF;font-size:12px;font-weight:bold;padding:4px 8px;border-radius:2px;">{{ r.ban_fit.value }}</span>
-      <span style="display:inline-block;background:{{ color_for(r.investor_readiness) }};color:#FFFFFF;font-size:12px;font-weight:bold;padding:4px 8px;border-radius:2px;margin-left:4px;">{{ r.recommendation.value }}</span>
+      <span style="display:inline-block;background:{{ color_for(r.investor_readiness) }};color:#FFFFFF;font-size:12px;font-weight:bold;padding:4px 8px;border-radius:2px;">Verdict: {{ r.recommendation.value }}</span>
       <span style="float:right;font-size:22px;font-weight:bold;color:{{ color_for(r.investor_readiness) }};">{{ '%.0f' % r.overall_score }}/100</span>
     </div>
+    <div style="font-size:12px;color:#454C5A;padding-top:6px;">{{ r.recommendation.meaning }} Score band: {{ r.score_band.value }}.</div>
   </td></tr>
 
   <!-- Deal strip -->
@@ -134,7 +134,7 @@
   {% if r.score_overridden and r.override_reasons %}
   <tr><td style="padding:14px 24px 0 24px;">
     <div style="border-left:3px solid #9B2C2C;background:#FBF2F2;padding:8px 10px;font-size:11px;color:#9B2C2C;">
-      <strong>Score override applied.</strong>
+      <strong>{{ r.override_heading }}:</strong>
       <ul style="margin:4px 0 0 0;padding-left:16px;">
         {% for reason in r.override_reasons %}<li>{{ reason }}</li>{% endfor %}
       </ul>
@@ -146,7 +146,7 @@
   <tr><td style="padding:18px 24px 20px 24px;">
     <div style="border-top:1px solid #D2D7DF;padding-top:8px;font-size:10px;color:#6B7280;line-height:1.6;">
       Source: {{ r.source_filename or 'n/a' }} ({{ r.slide_count }} slides) &nbsp;|&nbsp;
-      Analysis engine: {{ r.analysis_provider }} &nbsp;|&nbsp; {{ r.generated_at or '' }}<br>
+      Analysis engine: {{ r.analysis_engine_label }} &nbsp;|&nbsp; {{ r.generated_at or '' }}<br>
       Evidence check: {{ outcome.validation.summary() }}<br>
       &ldquo;Not stated&rdquo; means the fact is absent from the deck; nothing was inferred.
       {% if r.deal_killers or r.score_overridden %}<br>This screening is an automated first pass, not an investment recommendation.{% endif %}
